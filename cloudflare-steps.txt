@@ -37,14 +37,8 @@ Then update the database_id in wrangler.toml with the returned ID.
 
 ## Step 2: Run D1 Migrations
 
-Apply the schema migrations:
-
-   wrangler d1 execute geo-cache-db --remote --file=migrations/0001_create_geocode_cache.sql
-   wrangler d1 execute geo-cache-db --remote --file=migrations/0002_create_geocode_events.sql
-
-To verify tables were created:
-
-   wrangler d1 execute geo-cache-db --remote --command="SELECT name FROM sqlite_master WHERE type='table';"
+GitHub Actions applies pending migrations automatically before deployment.
+See docs/runbook.md for the required token permissions and verification steps.
 
 
 ## Step 3: Create KV Namespace
@@ -83,9 +77,9 @@ Multiple origins should be comma-separated (no spaces).
 
 ## Step 6: Deploy the Worker
 
-   wrangler deploy
+   git push origin main
 
-This deploys to your Cloudflare account using the settings in wrangler.toml.
+After CI passes, check the migration and deployment steps in GitHub Actions.
 
 
 ## Step 7: Verify Deployment

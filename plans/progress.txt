@@ -466,3 +466,8 @@
 - Decisions: Version local responses in place; expire questionable results after 24h; refresh individual retries and honor budget pauses
 - Files: .gitignore, docs/{api,performance}.md, plans. Keep the companion patch and TenderScore source outside this public repository.
 - Notes: Sibling has no Git metadata. Patch verified forward/reverse. Server typecheck passed, 322 tests passed, 4 skipped.
+
+## F057 - Automatic D1 migrations before deploy [COMPLETE]
+- Decisions: Apply pending migrations via DB --remote after config render. Keep active deploy running to avoid interrupting migrations.
+- Files: .github/workflows/deploy.yml, docs/runbook.md, cloudflare-steps.txt, plans/{prd.json,progress.txt}
+- Notes: Wrangler v4 local apply, repeat, failure and deploy dry-run verified. CI token needs D1 write access. Remote run pending push.

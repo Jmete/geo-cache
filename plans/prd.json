@@ -959,6 +959,19 @@
       "passes": true,
       "risk": "medium",
       "owner": "fullstack"
+    },
+    {
+      "id": "F057",
+      "category": "release",
+      "description": "Apply pending remote D1 migrations before Worker deployment in GitHub Actions.",
+      "dependencies": ["F044", "F055"],
+      "steps": [
+        "Run Wrangler v4 against the generated DB binding after CI passes.",
+        "Confirm an up-to-date database is a no-op and a failed migration stops deployment."
+      ],
+      "passes": true,
+      "risk": "medium",
+      "owner": "devops"
     }
   ]
 }

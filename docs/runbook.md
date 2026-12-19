@@ -56,24 +56,22 @@ GitHub Actions Variables (non-secret):
 - `LOG_GEOCODE_HITS` (optional)
 
 GitHub Actions Secrets:
-- `CLOUDFLARE_API_TOKEN`
+- `CLOUDFLARE_API_TOKEN` needs Worker deployment and D1 edit permissions on the target account.
 
 ## D1 migrations
 
-Local migrations:
-```
-npm run d1:migrate
-```
+After CI passes on a push to `main`, the Deploy workflow applies pending SQL files
+from `migrations/` to the remote `DB` binding in the generated Wrangler config.
+An error stops the job before Worker deployment. Keep migrations compatible
+with the running Worker because a failed deployment leaves applied migrations in place.
 
-Remote migrations:
-```
-npm run d1:migrate:staging
-npm run d1:migrate:production
-```
+1. Push to `main` and open GitHub Actions → Deploy for that commit.
+2. Check that **Apply D1 migrations** lists the applied files or reports no pending migrations.
+3. Confirm **Deploy** succeeded and check `https://api.geocache.dev/health`.
 
-Verify tables:
+For local testing with a configured `wrangler.toml`, run
 ```
-wrangler d1 execute geo-cache-db --remote --command="SELECT name FROM sqlite_master WHERE type='table';"
+npx wrangler d1 migrations apply DB --local
 ```
 
 ## Rate limiting
@@ -189,7 +187,7 @@ Event logging (`geocode_events` table):
 
 ## Provider budget and event retention
 
-1. Before releasing this revision, run `npx wrangler d1 migrations list geo-cache-db --remote` with the target Wrangler v4 config. Substitute the configured database name if different. Review pending migrations, then run `npx wrangler d1 migrations apply geo-cache-db --remote` to create the shared counter. Missing schema blocks remote searches.
+1. On the first release with the budget, verify `0004_provider_budget.sql` in the migration step or confirm the `provider_budget` table exists in D1.
 2. Check `GEONAMES_DAILY_LIMIT` in the deployment template. Default 500 attempts per UTC day across all keys, including country and alias searches. Set 0 for cache and dictionary only. Exhaustion returns 429 and Retry-After until midnight UTC. This caps provider attempts only, not Worker traffic or billing.
 3. After release, request `Jeddah, Mecca Region, Saudi Arabia` and verify provider `geonames-local`. Check `npx wrangler d1 execute geo-cache-db --remote --command="SELECT * FROM provider_budget"`. The local lookup should consume no slots. A new remote search should use at most three.
 4. Keep LOG_GEOCODE_HITS unset or false. Check the Worker Cron Trigger at 03:17 UTC. It removes up to 1,000 events older than 30 days per run. Large backlogs may take multiple days to clear.
