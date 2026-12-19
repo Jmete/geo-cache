@@ -13,14 +13,8 @@ beforeAll(async () => {
   keyHash = await hashApiKey(apiKey, apiSecret);
 });
 
-function createMockKv(includeApiKey = false) {
+function createMockKv() {
   const store = new Map<string, string>();
-  if (includeApiKey) {
-    store.set(
-      `api_key:${keyHash}`,
-      JSON.stringify({ tier: 'basic', status: 'active' })
-    );
-  }
   const kv = {
     get: async (key: string, _type?: 'text') => store.get(key) ?? null,
     put: async (key: string, value: string) => {
@@ -31,13 +25,13 @@ function createMockKv(includeApiKey = false) {
   return { kv };
 }
 
-function createMockD1() {
+function createMockD1(includeKey = false) {
   const db = {
     prepare: (sql: string) => ({
-      bind: () => {
+      bind: (hash: string) => {
         if (sql.includes('SELECT') && sql.includes('api_keys')) {
           return {
-            first: async <T>() => null as T | null,
+            first: async () => includeKey && hash === keyHash ? { tier: 'basic', status: 'active' } : null,
           };
         }
         if (sql.includes('SELECT') && sql.includes('geocode_cache')) {
@@ -59,8 +53,8 @@ function createEnv(options?: {
   rateLimitSuccess?: boolean;
   includeApiKey?: boolean;
 }): Env {
-  const { kv } = createMockKv(options?.includeApiKey);
-  const db = createMockD1();
+  const { kv } = createMockKv();
+  const db = createMockD1(options?.includeApiKey);
   const limiterSuccess = options?.rateLimitSuccess ?? true;
   return {
     ALLOWED_ORIGINS: 'https://allowed.example, https://other.example',

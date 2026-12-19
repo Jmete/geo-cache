@@ -451,3 +451,8 @@
 - Decisions: Share 7s and three calls including country search; validate name, region, feature and point; use temporary region fallback instead of repeated city searches
 - Files: src/{providers/geonames,geocode,cache,cache-key,country}, plans
 - Notes: Conservative 0.90 similarity floor for non-exact names.
+
+## F054 - Limit traffic before registry reads [COMPLETE]
+- Decisions: Rate limit IPs using separate scale keys; cache only active tiers in memory for 60s; stop using KV for authentication
+- Files: src/{auth,middleware,integration,types,index.ts,geocode.validation.test.ts}, docs/runbook.md, wrangler.toml.example, plans
+- Notes: Zone WAF rule requires dashboard. Per-IP ceiling tracks scale binding.

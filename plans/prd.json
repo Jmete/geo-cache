@@ -916,6 +916,20 @@
       "passes": true,
       "risk": "medium",
       "owner": "fullstack"
+    },
+    {
+      "id": "F054",
+      "category": "functional",
+      "description": "Limit traffic before registry reads",
+      "dependencies": [],
+      "steps": [
+        "Rate limit IPs using separate scale keys",
+        "cache only active tiers in memory for 60s",
+        "stop using KV for authentication"
+      ],
+      "passes": true,
+      "risk": "medium",
+      "owner": "fullstack"
     }
   ]
 }

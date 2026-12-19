@@ -47,7 +47,7 @@ function createMockD1(initial?: Map<string, GeocodeCacheRow>) {
         bind: (...bindings: unknown[]) => {
         if (sql.includes('SELECT') && sql.includes('api_keys')) {
           return {
-            first: async <T>() => null as T | null,
+            first: async () => bindings[0] === keyHash ? { tier: 'basic', status: 'active' } : null,
           };
         }
 
@@ -211,10 +211,6 @@ describe('F038: /v1/geocode cache integration', () => {
     } as Response);
 
     const initialKv = new Map<string, string>();
-    initialKv.set(
-      `api_key:${keyHash}`,
-      JSON.stringify({ tier: 'basic', status: 'active' })
-    );
     const { kv, store: kvStore } = createMockKv(initialKv);
     const { db, captured: d1Captured } = createMockD1();
     const env = createEnv(kv, db);
@@ -247,10 +243,6 @@ describe('F038: /v1/geocode cache integration', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     kvStore.clear();
-    kvStore.set(
-      `api_key:${keyHash}`,
-      JSON.stringify({ tier: 'basic', status: 'active' })
-    );
 
     const thirdResponse = await app.fetch(
       createRequest('Zulfi, Saudi Arabia'),

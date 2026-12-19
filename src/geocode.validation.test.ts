@@ -12,20 +12,6 @@ beforeAll(async () => {
   keyHash = await hashApiKey(apiKey, apiSecret);
 });
 
-function createMockKv() {
-  const store = new Map<string, string>();
-  store.set(
-    `api_key:${keyHash}`,
-    JSON.stringify({ tier: 'basic', status: 'active' })
-  );
-  return {
-    get: async (key: string, _type?: 'text') => store.get(key) ?? null,
-    put: async (key: string, value: string) => {
-      store.set(key, value);
-    },
-  } as KVNamespace;
-}
-
 function createEnv(): Env {
   return {
     ALLOWED_ORIGINS: 'https://allowed.example, https://other.example',
@@ -43,8 +29,14 @@ function createEnv(): Env {
     GEOCODE_RATE_LIMITER_SCALE: {
       limit: async () => ({ success: true }),
     },
-    DB: {} as D1Database,
-    GEO_KV: createMockKv(),
+    DB: {
+      prepare: () => ({
+        bind: (hash: string) => ({
+          first: async () => hash === keyHash ? { tier: 'basic', status: 'active' } : null,
+        }),
+      }),
+    } as unknown as D1Database,
+    GEO_KV: {} as KVNamespace,
   };
 }
 

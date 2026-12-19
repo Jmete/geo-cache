@@ -2,8 +2,8 @@ import type { ApiKeyStatus, ApiKeyTier } from '../db/schema';
 
 const encoder = new TextEncoder();
 const HMAC_ALGORITHM = { name: 'HMAC', hash: 'SHA-256' } as const;
-const API_KEY_CACHE_PREFIX = 'api_key:';
-const API_KEY_CACHE_TTL_SECONDS = 60;
+const MAX_CACHED_KEYS = 256;
+const KEY_TTL_MS = 60_000;
 
 type ApiKeyCacheEntry = {
   tier: ApiKeyTier;
@@ -42,45 +42,29 @@ export async function hashApiKey(apiKey: string, secret: string): Promise<string
   return toHex(signature);
 }
 
-export async function readApiKeyFromKv(
-  kv: KVNamespace,
-  keyHash: string
-): Promise<ApiKeyCacheEntry | null> {
-  const cached = await kv.get(`${API_KEY_CACHE_PREFIX}${keyHash}`, 'text');
-  if (!cached) {
-    return null;
-  }
-  try {
-    const parsed = JSON.parse(cached) as ApiKeyCacheEntry;
-    if (!parsed?.tier || !parsed?.status) {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
+// Active keys only. Keep the revocation window bounded without KV reads or writes.
+const caches = new WeakMap<D1Database, Map<string, { tier: ApiKeyTier; expires: number }>>();
 
-export async function writeApiKeyToKv(
-  kv: KVNamespace,
-  keyHash: string,
-  entry: ApiKeyCacheEntry
-): Promise<void> {
-  await kv.put(`${API_KEY_CACHE_PREFIX}${keyHash}`, JSON.stringify(entry), {
-    expirationTtl: API_KEY_CACHE_TTL_SECONDS,
-  });
-}
+export async function activeTier(db: D1Database, hash: string): Promise<ApiKeyTier | null> {
+  let cache = caches.get(db);
+  if (!cache) {
+    cache = new Map();
+    caches.set(db, cache);
+  }
+  const now = Date.now();
+  const hit = cache.get(hash);
+  if (hit && hit.expires > now) return hit.tier;
 
-export async function readApiKeyFromD1(
-  db: D1Database,
-  keyHash: string
-): Promise<ApiKeyCacheEntry | null> {
   const row = await db
     .prepare('SELECT tier, status FROM api_keys WHERE key_hash = ? LIMIT 1')
-    .bind(keyHash)
+    .bind(hash)
     .first<ApiKeyCacheEntry>();
-  if (!row?.tier || !row?.status) {
-    return null;
+  if (row?.status !== 'active') return null;
+
+  if (cache.size >= MAX_CACHED_KEYS) {
+    const oldest = cache.keys().next().value;
+    if (oldest) cache.delete(oldest);
   }
-  return row;
+  cache.set(hash, { tier: row.tier, expires: now + KEY_TTL_MS });
+  return row.tier;
 }

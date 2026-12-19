@@ -5,6 +5,7 @@ import type { Logger } from '../logging';
 export interface AppVariables {
   requestId: string;
   logger: Logger;
+  apiKeyHash: string;
   apiKeyTier?: ApiKeyTier;
 }
 

@@ -87,7 +87,7 @@ name = "GEOCODE_RATE_LIMITER_DEMO"
 namespace_id = "ENTER_ID_HERE"
 
 [ratelimits.simple]
-limit = 1
+limit = 30
 period = 10
 
 [[ratelimits]]
@@ -111,25 +111,29 @@ name = "GEOCODE_RATE_LIMITER_SCALE"
 namespace_id = "ENTER_ID_HERE"
 
 [ratelimits.simple]
-limit = 60
-period = 60
+limit = 100
+period = 10
 ```
 
 When rate limited, the API returns HTTP 429 with
 `{ error: { code: "RATE_LIMITED" } }`.
 Adjust thresholds based on GeoNames quotas and expected traffic.
 
-If you also configure a Cloudflare WAF rate limiting rule, ensure it uses
-`x-api-key` as the key and (when possible) returns the standard 429 JSON
-body to preserve API contract consistency. Keep the WAF limit higher than
-your highest tier, or it will become the effective ceiling.
+Before authentication the Worker also applies the scale binding per source IP
+(100 requests per 10 seconds in the template), using a separate key prefix.
+To block excess requests before Worker execution, configure the zone manually.
+
+1. Open the geocache.dev zone in Cloudflare, then Security → Security rules → Create rule → Rate limiting rules.
+2. Match `(http.host eq "api.geocache.dev" and starts_with(http.request.uri.path, "/v1/"))`.
+3. Count per IP. Start at 120 requests in 10 seconds, block for 10 seconds and deploy. Adjust for shared clients.
+4. Verify the rule is enabled and monitor Security Events for legitimate blocks.
 
 ## API key management
 
 API keys are stored as HMAC-SHA256 hashes in D1 (table `api_keys`). Use
 `scripts/issue-api-key.mjs` to issue, revoke, and rotate keys. The script
 requires `API_KEY_HMAC_SECRET` in the environment and uses `wrangler d1 execute`
-to write to D1.
+to write to D1. Active keys are cached in Worker memory for at most 60 seconds per isolate. Revocations can take that long to apply. Authentication never writes KV.
 
 Issue a key:
 ```

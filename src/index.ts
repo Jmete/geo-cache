@@ -55,27 +55,27 @@ app.use('*', async (c, next) => {
 });
 app.use('*', requestContextMiddleware);
 app.use('*', corsMiddleware);
+// Separate key space from per-tier quotas. Cloudflare supplies this header at the edge.
+app.use('/v1/*', async (c, next) => {
+  const ip = c.req.header('CF-Connecting-IP');
+  if (ip) {
+    const { success } = await c.env.GEOCODE_RATE_LIMITER_SCALE.limit({ key: `ip:${ip}` });
+    if (!success) return c.json(rateLimitedError(), 429);
+  }
+  return next();
+});
 app.use('/v1/*', authMiddleware);
 app.use('/v1/geocode', async (c, next) => {
   if (c.req.method !== 'POST') {
     return next();
   }
 
-  const apiKey = c.req.header('x-api-key')?.trim();
-  if (apiKey) {
-    const tier = c.get('apiKeyTier') ?? 'basic';
-    const limiter = getRateLimiterForTier(c.env, tier);
-    const key = `${apiKey}:POST:/v1/geocode`;
-    const { success } = await limiter.limit({ key });
-    if (!success) {
-      c.get('logger').warn('request.error', {
-        category: 'rate_limit',
-        status: 429,
-      });
-      return c.json(rateLimitedError(), 429);
-    }
+  const limiter = getRateLimiterForTier(c.env, c.get('apiKeyTier') ?? 'basic');
+  const { success } = await limiter.limit({ key: `key:${c.get('apiKeyHash')}` });
+  if (!success) {
+    c.get('logger').warn('request.error', { category: 'rate_limit', status: 429 });
+    return c.json(rateLimitedError(), 429);
   }
-
   return next();
 });
 

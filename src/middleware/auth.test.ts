@@ -13,22 +13,6 @@ beforeAll(async () => {
   keyHash = await hashApiKey(apiKey, apiSecret);
 });
 
-function createMockKv(includeKey: boolean) {
-  const store = new Map<string, string>();
-  if (includeKey) {
-    store.set(
-      `api_key:${keyHash}`,
-      JSON.stringify({ tier: apiTier, status: 'active' })
-    );
-  }
-  return {
-    get: async (key: string, _type?: 'text') => store.get(key) ?? null,
-    put: async (key: string, value: string) => {
-      store.set(key, value);
-    },
-  } as KVNamespace;
-}
-
 function createMockD1(records?: Map<string, { tier: string; status: string }>) {
   const rows = records ?? new Map<string, { tier: string; status: string }>();
   const db = {
@@ -84,7 +68,7 @@ describe('authMiddleware', () => {
   it('allows /health without API key', async () => {
     const req = new Request('https://api.geocache.dev/health', { method: 'GET' });
 
-    const res = await app.fetch(req, createEnv(createMockKv(false), createMockD1()), ctx);
+    const res = await app.fetch(req, createEnv({} as KVNamespace, createMockD1()), ctx);
 
     expect(res.status).toBe(200);
     const payload = (await res.json()) as {
@@ -110,7 +94,7 @@ describe('authMiddleware', () => {
       body: JSON.stringify({ text: 'Riyadh' }),
     });
 
-    const res = await app.fetch(req, createEnv(createMockKv(false), createMockD1()), ctx);
+    const res = await app.fetch(req, createEnv({} as KVNamespace, createMockD1()), ctx);
     const payload = await res.json();
 
     expect(res.status).toBe(401);
@@ -132,7 +116,7 @@ describe('authMiddleware', () => {
       body: JSON.stringify({ text: 'Riyadh' }),
     });
 
-    const res = await app.fetch(req, createEnv(createMockKv(false), createMockD1()), ctx);
+    const res = await app.fetch(req, createEnv({} as KVNamespace, createMockD1()), ctx);
     const payload = await res.json();
 
     expect(res.status).toBe(401);
@@ -154,7 +138,9 @@ describe('authMiddleware', () => {
       body: JSON.stringify({ text: '' }),
     });
 
-    const res = await app.fetch(req, createEnv(createMockKv(true), createMockD1()), ctx);
+    const res = await app.fetch(req, createEnv({} as KVNamespace, createMockD1(
+      new Map([[keyHash, { tier: apiTier, status: 'active' }]])
+    )), ctx);
     const payload = await res.json();
 
     expect(res.status).toBe(400);

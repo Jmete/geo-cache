@@ -19,22 +19,10 @@ beforeAll(async () => {
   revokedHash = await hashApiKey(revokedKey, apiSecret);
 });
 
-function createMockKv() {
-  const store = new Map<string, string>([
-    [`api_key:${demoHash}`, JSON.stringify({ tier: 'demo', status: 'active' })],
-    [`api_key:${scaleHash}`, JSON.stringify({ tier: 'scale', status: 'active' })],
-  ]);
-
-  return {
-    get: async (key: string, _type?: 'text') => store.get(key) ?? null,
-    put: async (key: string, value: string) => {
-      store.set(key, value);
-    },
-  } as KVNamespace;
-}
-
 function createMockD1() {
   const records = new Map<string, { tier: string; status: string }>([
+    [demoHash, { tier: 'demo', status: 'active' }],
+    [scaleHash, { tier: 'scale', status: 'active' }],
     [revokedHash, { tier: 'basic', status: 'revoked' }],
   ]);
 
@@ -99,7 +87,7 @@ function createEnv(limiters: {
       },
     },
     DB: createMockD1(),
-    GEO_KV: createMockKv(),
+    GEO_KV: {} as KVNamespace,
   };
 
   return Object.assign(env, { __calls: calls });
@@ -123,6 +111,14 @@ function createRequest(key: string): Request {
 }
 
 describe('F049: tiered rate limiting', () => {
+  it('blocks the source IP before any key lookup', async () => {
+    const env = createEnv({ demoSuccess: true, scaleSuccess: false });
+    env.DB = {} as D1Database;
+    const req = createRequest(invalidKey);
+    req.headers.set('CF-Connecting-IP', '192.0.2.1');
+    expect((await app.fetch(req, env, ctx)).status).toBe(429);
+  });
+
   it('uses demo limiter and returns 429 when demo tier is limited', async () => {
     const env = createEnv({ demoSuccess: false, scaleSuccess: true }) as Env & {
       __calls: Record<string, number>;

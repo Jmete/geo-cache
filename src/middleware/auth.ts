@@ -1,12 +1,7 @@
 import type { MiddlewareHandler } from 'hono';
 import { internalError, invalidApiKeyError, missingApiKeyError } from '../errors';
 import type { AppBindings } from '../types/app';
-import {
-  hashApiKey,
-  readApiKeyFromD1,
-  readApiKeyFromKv,
-  writeApiKeyToKv,
-} from '../auth/api-keys';
+import { activeTier, hashApiKey } from '../auth/api-keys';
 
 export const authMiddleware: MiddlewareHandler<AppBindings> = async (
   c,
@@ -49,19 +44,11 @@ export const authMiddleware: MiddlewareHandler<AppBindings> = async (
   }
 
   try {
-    const cached = await readApiKeyFromKv(c.env.GEO_KV, keyHash);
-    if (cached?.status === 'active') {
-      c.set('apiKeyTier', cached.tier);
-      await next();
-      return;
-    }
-
-    const record = await readApiKeyFromD1(c.env.DB, keyHash);
-    if (record?.status === 'active') {
-      await writeApiKeyToKv(c.env.GEO_KV, keyHash, record);
-      c.set('apiKeyTier', record.tier);
-      await next();
-      return;
+    const tier = await activeTier(c.env.DB, keyHash);
+    if (tier) {
+      c.set('apiKeyTier', tier);
+      c.set('apiKeyHash', keyHash);
+      return next();
     }
   } catch (error) {
     logger.error('request.error', {
