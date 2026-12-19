@@ -1,3 +1,4 @@
+import { localSaudiResult } from '../saudi';
 import { buildCanonicalResult, buildDisplayName } from '../canonical';
 import { generateCacheKey, generateCacheKeyAsync } from '../cache-key';
 import { readGeocodeFromD1, upsertGeocodeToD1 } from '../cache/d1';
@@ -459,6 +460,8 @@ export async function resolveGeocode(
   const logHitEvents = deps.logHitEvents ?? false;
 
   const offline = generateCacheKey(text);
+  const local = localSaudiResult(text, offline);
+  if (local) return local;
   if (offline.countryUnresolved) {
     const miss = await readGeocodeFromKv(kv, offline.key);
     if (miss?.normalizedKey === offline.key) return { ...miss, input: { raw: text } };

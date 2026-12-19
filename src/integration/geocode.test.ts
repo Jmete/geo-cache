@@ -199,7 +199,7 @@ describe('F038: /v1/geocode cache integration', () => {
               geonameId: 108410,
               countryCode: 'SA',
               countryName: 'Saudi Arabia',
-              name: 'Riyadh',
+              name: 'Zulfi',
               lat: '24.7136',
               lng: '46.6753',
               fcl: 'P',
@@ -220,7 +220,7 @@ describe('F038: /v1/geocode cache integration', () => {
     const env = createEnv(kv, db);
 
     const firstResponse = await app.fetch(
-      createRequest('Riyadh, Saudi Arabia'),
+      createRequest('Zulfi, Saudi Arabia'),
       env,
       ctx
     );
@@ -235,7 +235,7 @@ describe('F038: /v1/geocode cache integration', () => {
     };
 
     const secondResponse = await app.fetch(
-      createRequest('Riyadh, Saudi Arabia'),
+      createRequest('Zulfi, Saudi Arabia'),
       env,
       ctx
     );
@@ -253,7 +253,7 @@ describe('F038: /v1/geocode cache integration', () => {
     );
 
     const thirdResponse = await app.fetch(
-      createRequest('Riyadh, Saudi Arabia'),
+      createRequest('Zulfi, Saudi Arabia'),
       env,
       ctx
     );

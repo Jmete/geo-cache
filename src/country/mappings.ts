@@ -207,7 +207,7 @@ const COUNTRIES: CountryEntry[] = [
   { iso2: 'WS', iso3: 'WSM', name: 'Samoa' },
   { iso2: 'SM', iso3: 'SMR', name: 'San Marino' },
   { iso2: 'ST', iso3: 'STP', name: 'Sao Tome and Principe' },
-  { iso2: 'SA', iso3: 'SAU', name: 'Saudi Arabia', aliases: ['kingdom of saudi arabia'] },
+  { iso2: 'SA', iso3: 'SAU', name: 'Saudi Arabia', aliases: ['kingdom of saudi arabia', 'السعودية', 'المملكة العربية السعودية'] },
   { iso2: 'SN', iso3: 'SEN', name: 'Senegal' },
   { iso2: 'RS', iso3: 'SRB', name: 'Serbia' },
   { iso2: 'SC', iso3: 'SYC', name: 'Seychelles' },

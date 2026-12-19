@@ -889,6 +889,19 @@
       "passes": true,
       "risk": "medium",
       "owner": "fullstack"
+    },
+    {
+      "id": "F052",
+      "category": "functional",
+      "description": "Resolve Saudi seed locations offline",
+      "dependencies": [],
+      "steps": [
+        "Use region-bound aliases for 24 cities and 13 regions",
+        "preserve approximate region boxes and support Arabic separators"
+      ],
+      "passes": true,
+      "risk": "medium",
+      "owner": "fullstack"
     }
   ]
 }

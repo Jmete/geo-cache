@@ -43,6 +43,7 @@ const REGION_KEYWORDS = [
  * @returns true if token contains region keywords
  */
 function isRegionToken(token: string): boolean {
+  if (/^(منطقة |المنطقة )/.test(token)) return true;
   const lower = token.toLowerCase();
   return REGION_KEYWORDS.some((keyword) => lower.includes(keyword));
 }
@@ -76,7 +77,7 @@ function isCountryToken(token: string): boolean {
  */
 function splitAndCleanTokens(text: string): string[] {
   return text
-    .split(',')
+    .split(/[,،]/)
     .map((t) => t.trim())
     .filter((t) => t.length > 0);
 }

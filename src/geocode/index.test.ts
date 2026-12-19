@@ -56,13 +56,13 @@ function createMockD1(rowsByKey: Map<string, GeocodeCacheRow>) {
 function buildRow(overrides: Partial<GeocodeCacheRow> = {}): GeocodeCacheRow {
   return {
     id: 1,
-    input_raw: 'Riyadh, Saudi Arabia',
-    input_norm_key: 'SA||riyadh|',
+    input_raw: 'Zulfi, Saudi Arabia',
+    input_norm_key: 'SA||zulfi|',
     country_iso2: 'SA',
     country_name: 'Saudi Arabia',
     admin1: 'Riyadh Region',
-    city: 'Riyadh',
-    display_name: 'Riyadh, Riyadh Region, Saudi Arabia',
+    city: 'Zulfi',
+    display_name: 'Zulfi, Riyadh Region, Saudi Arabia',
     granularity: 'city',
     point_lat: 24.7136,
     point_lon: 46.6753,
@@ -115,14 +115,14 @@ describe('resolveGeocode', () => {
 
   it('returns KV cached response without hitting D1', async () => {
     const cached: GeocodeResponse = {
-      input: { raw: 'Riyadh, Saudi Arabia' },
-      normalizedKey: 'SA||riyadh|',
+      input: { raw: 'Zulfi, Saudi Arabia' },
+      normalizedKey: 'SA||zulfi|',
       canonical: {
         countryIso2: 'SA',
         countryName: 'Saudi Arabia',
-        city: 'Riyadh',
+        city: 'Zulfi',
         admin1: 'Riyadh Region',
-        displayName: 'Riyadh, Riyadh Region, Saudi Arabia',
+        displayName: 'Zulfi, Riyadh Region, Saudi Arabia',
       },
       granularity: 'city',
       point: { lat: 24.7136, lon: 46.6753 },
@@ -136,7 +136,7 @@ describe('resolveGeocode', () => {
     );
     const { db, captured } = createMockD1(new Map());
 
-    const response = await resolveGeocode('Riyadh, Saudi Arabia', {
+    const response = await resolveGeocode('Zulfi, Saudi Arabia', {
       kv,
       db,
       geonamesUsername: 'test',
@@ -153,7 +153,7 @@ describe('resolveGeocode', () => {
       new Map([['geo:v2:' + row.input_norm_key, row]])
     );
 
-    const response = await resolveGeocode('Riyadh, Saudi Arabia', {
+    const response = await resolveGeocode('Zulfi, Saudi Arabia', {
       kv,
       db,
       geonamesUsername: 'test',
@@ -178,7 +178,7 @@ describe('resolveGeocode', () => {
               geonameId: 108410,
               countryCode: 'SA',
               countryName: 'Saudi Arabia',
-              name: 'Riyadh',
+              name: 'Zulfi',
               lat: '24.7136',
               lng: '46.6753',
               fcl: 'P',
@@ -192,7 +192,7 @@ describe('resolveGeocode', () => {
     const { kv, captured: kvCaptured } = createMockKv();
     const { db, captured: d1Captured } = createMockD1(new Map());
 
-    const response = await resolveGeocode('Riyadh, Saudi Arabia', {
+    const response = await resolveGeocode('Zulfi, Saudi Arabia', {
       kv,
       db,
       geonamesUsername: 'test',
@@ -412,7 +412,7 @@ describe('resolveGeocode', () => {
     const { kv } = createMockKv();
     const { db, captured: d1Captured } = createMockD1(new Map());
 
-    const response = await resolveGeocode('Riyadh, Saudi Arabia', {
+    const response = await resolveGeocode('Zulfi, Saudi Arabia', {
       kv,
       db,
       geonamesUsername: 'test',
@@ -424,64 +424,13 @@ describe('resolveGeocode', () => {
     expect(d1Captured.insertCount).toBe(1);
   });
 
-  it('retries Saudi region lookups with Al prefix before low-confidence fallback', async () => {
-    const fetchMock = vi.mocked(fetch);
-    fetchMock
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 0,
-            geonames: [],
-          }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 0,
-            geonames: [],
-          }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 1,
-            geonames: [
-              {
-                geonameId: 109578,
-                countryCode: 'SA',
-                countryName: 'Saudi Arabia',
-                name: 'Al Bahah',
-                lat: '20.0129',
-                lng: '41.4677',
-                fcl: 'A',
-                fcode: 'ADM1',
-                adminName1: 'Al Bahah Region',
-              },
-            ],
-          }),
-      } as Response);
-
+  it('resolves Baha Region locally without an Al prefix retry', async () => {
     const { kv } = createMockKv();
     const { db } = createMockD1(new Map());
-
     const response = await resolveGeocode('Baha Region, Saudi Arabia', {
-      kv,
-      db,
-      geonamesUsername: 'test',
+      kv, db, geonamesUsername: 'test',
     });
-
-    expect(response.cache.hit).toBe(false);
-    expect(response.flags.ambiguous).toBeFalsy();
-    expect(response.confidence).toBeGreaterThan(0.2);
-    expect(response.point).toEqual({ lat: 20.0129, lon: 41.4677 });
-
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    const firstUrl = new URL(fetchMock.mock.calls[0]?.[0] as string);
-    const thirdUrl = new URL(fetchMock.mock.calls[2]?.[0] as string);
-    expect(firstUrl.searchParams.get('q')).toBe('Baha Region');
-    expect(thirdUrl.searchParams.get('q')).toBe('Al Baha Region');
+    expect(response.canonical.admin1).toBe('Al Bahah Region');
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

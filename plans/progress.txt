@@ -441,3 +441,8 @@
 - Decisions: Version storage keys and echo current input; cache no-point results in KV only for 24h; reject GeoNames exceptions
 - Files: src/{cache,cache-key,geocode,integration,providers/geonames}, plans
 - Notes: 492 tests pass. Legacy storage keys ignored.
+
+## F052 - Resolve Saudi seed locations offline [COMPLETE]
+- Decisions: Use region-bound aliases for 24 cities and 13 regions; preserve approximate region boxes and support Arabic separators
+- Files: src/{saudi,parser,country,geocode,integration}, docs/saudi-data.md, plans
+- Notes: Ras Al Khair left to search. Preserve GeoNames and OSM attribution.

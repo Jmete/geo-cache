@@ -1,0 +1,15 @@
+[
+  {"code": "10", "id": 108411, "name": "Riyadh Region", "aliases": ["منطقة الرياض"], "lat": 23.05, "lon": 45.55, "bbox": [41.97, 19.25, 48.31, 27.68]},
+  {"code": "14", "id": 104514, "name": "Mecca Region", "aliases": ["منطقة مكة المكرمة", "Makkah"], "lat": 21.62425, "lon": 41.20422, "bbox": [38.66, 18.09, 43.67, 23.98]},
+  {"code": "05", "id": 109224, "name": "Medina Region", "aliases": ["منطقة المدينة المنورة", "Madinah", "Al Madinah"], "lat": 24.9, "lon": 39.5, "bbox": [36.73, 22.48, 42.14, 27.53]},
+  {"code": "08", "id": 108933, "name": "Al-Qassim Region", "aliases": ["منطقة القصيم", "Qassim", "Qasim", "Al Qasim"], "lat": 27.08333, "lon": 43.46667, "bbox": [41.23, 24.44, 44.91, 28.11]},
+  {"code": "06", "id": 108241, "name": "Eastern Province", "aliases": ["المنطقة الشرقية", "Eastern", "Ash Sharqiyah"], "lat": 24.46235, "lon": 49.69157, "bbox": [44.97, 17.11, 55.67, 29.11]},
+  {"code": "11", "id": 108179, "name": "Asir Region", "aliases": ["منطقة عسير", "Aseer"], "lat": 19.15, "lon": 42.95, "bbox": [41.38, 17.42, 44.53, 20.98]},
+  {"code": "19", "id": 101627, "name": "Tabuk Region", "aliases": ["منطقة تبوك"], "lat": 28.25, "lon": 37.16667, "bbox": [34.49, 24.53, 40.02, 30.0]},
+  {"code": "13", "id": 106280, "name": "Ha'il Region", "aliases": ["منطقة حائل", "Hail"], "lat": 27.4, "lon": 41.45, "bbox": [39.36, 25.29, 43.93, 28.9]},
+  {"code": "15", "id": 109579, "name": "Northern Borders Region", "aliases": ["منطقة الحدود الشمالية"], "lat": 30.25, "lon": 42.41667, "bbox": [37.88, 27.52, 46.06, 32.16]},
+  {"code": "17", "id": 105298, "name": "Jazan Region", "aliases": ["منطقة جازان", "Jizan"], "lat": 17.33333, "lon": 42.66667, "bbox": [41.56, 16.37, 43.34, 18.33]},
+  {"code": "16", "id": 103628, "name": "Najran Region", "aliases": ["منطقة نجران"], "lat": 18.41667, "lon": 46.91667, "bbox": [43.61, 16.94, 47.75, 19.54]},
+  {"code": "02", "id": 109954, "name": "Al Bahah Region", "aliases": ["منطقة الباحة", "Baha", "Bahah", "Al Baha"], "lat": 20.16667, "lon": 41.43333, "bbox": [40.79, 19.36, 42.05, 20.77]},
+  {"code": "20", "id": 109470, "name": "Al Jawf Region", "aliases": ["منطقة الجوف", "Al Jouf"], "lat": 30.05, "lon": 39.6, "bbox": [37.0, 28.54, 41.98, 31.75]}
+]
