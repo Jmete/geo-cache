@@ -98,12 +98,12 @@ describe('GeoNamesProvider (city search)', () => {
       .toEqual(['Missing City', 'Missing', 'Ontario']);
   });
 
-  it('counts elapsed time across calls', () => {
+  it('counts elapsed time across calls', async () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(100);
     const session = new GeoNamesSession(7000);
-    expect(session.nextTimeout()).toBe(7000);
+    expect(await session.beginCall()).toBe(7000);
     now.mockReturnValue(7100);
-    expect(() => session.nextTimeout()).toThrow(ProviderTimeoutError);
+    await expect(session.beginCall()).rejects.toThrow(ProviderTimeoutError);
   });
 
   it('maps GeoNames results to provider candidates with lat/lon and providerId', async () => {

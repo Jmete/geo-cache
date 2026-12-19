@@ -10,7 +10,11 @@ compatibility_flags = ["nodejs_compat"]
 # Environment Variables (non-secret)
 # =============================================================================
 
+[triggers]
+crons = ["17 3 * * *"]
+
 [vars]
+GEONAMES_DAILY_LIMIT = "500"
 ALLOWED_ORIGINS = "__ALLOWED_ORIGINS__"
 __OPTIONAL_VARS__
 

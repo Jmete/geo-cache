@@ -45,6 +45,9 @@ function createMockD1(initial?: Map<string, GeocodeCacheRow>) {
     prepare: (sql: string) => {
       return {
         bind: (...bindings: unknown[]) => {
+          if (sql.includes('INSERT INTO provider_budget')) {
+            return { first: async () => ({ calls: 1 }) };
+          }
         if (sql.includes('SELECT') && sql.includes('api_keys')) {
           return {
             first: async () => bindings[0] === keyHash ? { tier: 'basic', status: 'active' } : null,
@@ -185,6 +188,21 @@ describe('F038: /v1/geocode cache integration', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('stops before fetch on exhausted budget, still allowing offline hits', async () => {
+    const { kv, store } = createMockKv();
+    const { db, captured } = createMockD1();
+    const env = { ...createEnv(kv, db), GEONAMES_DAILY_LIMIT: '0' };
+    for (const text of ['Zulfi, Saudi Arabia', 'Unknown Country']) {
+      const res = await app.fetch(createRequest(text), env, ctx);
+      expect(res.status).toBe(429);
+      expect(Number(res.headers.get('Retry-After'))).toBeGreaterThan(0);
+    }
+    expect((await app.fetch(createRequest('Jeddah, KSA'), env, ctx)).status).toBe(200);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(store.size).toBe(0);
+    expect(captured.eventCount).toBe(0);
   });
 
   it('returns provider result, then KV hit, then D1 hit when KV is cleared', async () => {

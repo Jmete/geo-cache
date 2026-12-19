@@ -456,3 +456,8 @@
 - Decisions: Rate limit IPs using separate scale keys; cache only active tiers in memory for 60s; stop using KV for authentication
 - Files: src/{auth,middleware,integration,types,index.ts,geocode.validation.test.ts}, docs/runbook.md, wrangler.toml.example, plans
 - Notes: Zone WAF rule requires dashboard. Per-IP ceiling tracks scale binding.
+
+## F055 - Cap GeoNames attempts and prune audit events [COMPLETE]
+- Decisions: Atomically reserve each fetch in D1; default 500 per UTC day; prune up to 1000 events older than 30d daily; allow KV failures to degrade to D1
+- Files: migrations/0004_provider_budget.sql, src/{providers,events,cache,env.d.ts,geocode,index.ts,integration}, wrangler.toml.{example,template}, docs/runbook.md, plans
+- Notes: Wrangler v4 local migrations and dry-run passed. Apply migration before deploy.

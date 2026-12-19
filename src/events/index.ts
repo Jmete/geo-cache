@@ -53,3 +53,13 @@ export async function recordGeocodeEvent(
     )
     .run();
 }
+
+// Bound daily deletion work, including the write cost of secondary indexes.
+export async function pruneEvents(db: D1Database): Promise<void> {
+  await db.prepare(`
+    DELETE FROM geocode_events WHERE id IN (
+      SELECT id FROM geocode_events WHERE created_at < datetime('now', '-30 days')
+      ORDER BY created_at LIMIT 1000
+    )
+  `).run();
+}

@@ -10,7 +10,11 @@ compatibility_flags = ["nodejs_compat"]
 # Environment Variables (non-secret)
 # =============================================================================
 
+[triggers]
+crons = ["17 3 * * *"]
+
 [vars]
+GEONAMES_DAILY_LIMIT = "500"
 ALLOWED_ORIGINS = "http://localhost:3000,https://domain.com,https://www.domain.com"
 # Local dev only: enable localhost Host header acceptance
 # ALLOW_LOCALHOST_HOSTS = "true"

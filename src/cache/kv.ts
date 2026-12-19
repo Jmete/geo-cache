@@ -39,7 +39,7 @@ export async function readGeocodeFromKv(
   key: string
 ): Promise<GeocodeResponse | null> {
   if (new TextEncoder().encode(storageKey(key)).length > 512) return null;
-  const cached = await kv.get(storageKey(key), 'text');
+  const cached = await kv.get(storageKey(key), 'text').catch(() => null);
   if (!cached) {
     return null;
   }
@@ -62,10 +62,9 @@ export async function writeGeocodeToKv(
   key: string,
   response: GeocodeResponse
 ): Promise<void> {
-  const payload = withCacheHit(response, true);
-  const serialized = serializeGeocodeResponse(payload);
   if (new TextEncoder().encode(storageKey(key)).length > 512) return;
+  const serialized = serializeGeocodeResponse(withCacheHit(response, true));
   await kv.put(storageKey(key), serialized, {
     expirationTtl: isTemporaryResult(response) ? 86400 : KV_CACHE_TTL_SECONDS,
-  });
+  }).catch(() => console.warn('geocode.kv_write_failed'));
 }

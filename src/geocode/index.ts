@@ -35,6 +35,7 @@ export interface ResolveGeocodeDependencies {
   db: D1Database;
   geonamesUsername: string;
   timeoutMs?: number;
+  reserveCall?: () => Promise<void>;
   providers?: Provider[];
   logger?: Logger;
   requestId?: string;
@@ -305,7 +306,7 @@ export async function resolveGeocode(
 ): Promise<GeocodeResponse> {
   const { kv, db, geonamesUsername, logger } = deps;
   const timeoutMs = deps.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
-  const session = new GeoNamesSession(timeoutMs);
+  const session = new GeoNamesSession(timeoutMs, deps.reserveCall);
   const providers = deps.providers ?? [new GeoNamesProvider(session)];
   const requestId = deps.requestId ?? null;
   const logHitEvents = deps.logHitEvents ?? false;

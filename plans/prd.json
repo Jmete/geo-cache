@@ -930,6 +930,21 @@
       "passes": true,
       "risk": "medium",
       "owner": "fullstack"
+    },
+    {
+      "id": "F055",
+      "category": "functional",
+      "description": "Cap GeoNames attempts and prune audit events",
+      "dependencies": [],
+      "steps": [
+        "Atomically reserve each fetch in D1",
+        "default 500 per UTC day",
+        "prune up to 1000 events older than 30d daily",
+        "allow KV failures to degrade to D1"
+      ],
+      "passes": true,
+      "risk": "medium",
+      "owner": "fullstack"
     }
   ]
 }

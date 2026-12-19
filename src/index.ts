@@ -1,3 +1,5 @@
+import { DailyLimitError, reserveGeoNamesCall } from './providers/budget';
+import { pruneEvents } from './events';
 import { Hono } from 'hono';
 import {
   emptyTextError,
@@ -166,12 +168,18 @@ app.all('/v1/geocode', async (c) => {
       kv: c.env.GEO_KV,
       db: c.env.DB,
       geonamesUsername: c.env.GEONAMES_USERNAME,
+      reserveCall: () => reserveGeoNamesCall(c.env.DB, c.env.GEONAMES_DAILY_LIMIT),
       logger,
       requestId: c.get('requestId'),
       logHitEvents: c.env.LOG_GEOCODE_HITS === 'true',
     });
     return c.json(response, 200);
   } catch (error) {
+    if (error instanceof DailyLimitError) {
+      const seconds = 86400 - Math.floor(Date.now() / 1000) % 86400;
+      c.header('Retry-After', String(seconds));
+      return c.json(rateLimitedError(seconds), 429);
+    }
     if (error instanceof ProviderTimeoutError) {
       return c.json(providerTimeoutError(error.provider), 502);
     }
@@ -196,4 +204,9 @@ app.notFound((c) => {
   return c.json(invalidRequestError(`Route not found: ${c.req.method} ${c.req.path}`), 404);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  async scheduled(_event: ScheduledController, env: Env) {
+    await pruneEvents(env.DB);
+  },
+};

@@ -1,3 +1,4 @@
+import { DailyLimitError } from './budget';
 /**
  * Provider Pipeline (F020)
  *
@@ -76,6 +77,7 @@ export async function runPipeline(
         break;
       }
     } catch (error) {
+      if (error instanceof DailyLimitError) throw error;
       // Handle provider errors without throwing
       if (error instanceof ProviderTimeoutError) {
         errors.push({
@@ -153,6 +155,7 @@ export async function runPipelineStrict(
         break;
       }
     } catch (error) {
+      if (error instanceof DailyLimitError) throw error;
       if (error instanceof ProviderTimeoutError) {
         errors.push({
           provider: provider.name,

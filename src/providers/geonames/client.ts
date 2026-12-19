@@ -30,15 +30,21 @@ export class GeoNamesSession {
   remaining = 3;
   private readonly deadline: number;
 
-  constructor(timeout: number) {
+  constructor(timeout: number, private readonly reserve?: () => Promise<void>) {
     this.deadline = Date.now() + timeout;
   }
 
-  nextTimeout(): number {
-    const timeout = this.deadline - Date.now();
-    if (timeout <= 0) throw new ProviderTimeoutError();
+  async beginCall(): Promise<number> {
+    if (Date.now() >= this.deadline) throw new ProviderTimeoutError();
     if (this.remaining <= 0) throw new ProviderFetchError('GeoNames call limit reached');
     this.remaining--;
+    await this.reserve?.();
+    return this.nextTimeout();
+  }
+
+  private nextTimeout(): number {
+    const timeout = this.deadline - Date.now();
+    if (timeout <= 0) throw new ProviderTimeoutError();
     return timeout;
   }
 }
@@ -115,7 +121,7 @@ async function fetchGeoNames(
   config: GeoNamesConfig
 ): Promise<GeoNamesSearchResult[]> {
   const { username } = config;
-  const timeout = config.session?.nextTimeout() ?? config.timeout ?? DEFAULT_TIMEOUT_MS;
+  const timeout = await config.session?.beginCall() ?? config.timeout ?? DEFAULT_TIMEOUT_MS;
   const url = buildGeoNamesUrl({ inclBbox: 'true', ...params }, username);
 
   const controller = new AbortController();

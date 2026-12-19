@@ -186,3 +186,10 @@ Event logging (`geocode_events` table):
   - Re-run migrations and confirm tables exist.
 - Cache discrepancies:
   - Confirm KV/D1 bindings are present and D1 rows exist for the key.
+
+## Provider budget and event retention
+
+1. Before releasing this revision, run `npx wrangler d1 migrations list geo-cache-db --remote` with the target Wrangler v4 config. Substitute the configured database name if different. Review pending migrations, then run `npx wrangler d1 migrations apply geo-cache-db --remote` to create the shared counter. Missing schema blocks remote searches.
+2. Check `GEONAMES_DAILY_LIMIT` in the deployment template. Default 500 attempts per UTC day across all keys, including country and alias searches. Set 0 for cache and dictionary only. Exhaustion returns 429 and Retry-After until midnight UTC. This caps provider attempts only, not Worker traffic or billing.
+3. After release, request `Jeddah, Mecca Region, Saudi Arabia` and verify provider `geonames-local`. Check `npx wrangler d1 execute geo-cache-db --remote --command="SELECT * FROM provider_budget"`. The local lookup should consume no slots. A new remote search should use at most three.
+4. Keep LOG_GEOCODE_HITS unset or false. Check the Worker Cron Trigger at 03:17 UTC. It removes up to 1,000 events older than 30 days per run. Large backlogs may take multiple days to clear.
