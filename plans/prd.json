@@ -938,7 +938,7 @@
       "dependencies": [],
       "steps": [
         "Atomically reserve each fetch in D1",
-        "default 500 per UTC day",
+        "original default 500 per UTC day, superseded by F059",
         "prune up to 1000 events older than 30d daily",
         "allow KV failures to degrade to D1"
       ],
@@ -984,6 +984,21 @@
       ],
       "passes": true,
       "risk": "low",
+      "owner": "fullstack"
+    },
+    {
+      "id": "F059",
+      "category": "functional",
+      "description": "Share rolling hourly and UTC daily GeoNames budgets across all API keys.",
+      "dependencies": ["F055", "F057"],
+      "steps": [
+        "Reserve each provider attempt atomically in D1 up to 800 per rolling hour and 8000 per UTC day.",
+        "Preserve daily usage, fail closed and keep tier limits, cache hits and local answers unchanged.",
+        "Return 429 with Retry-After until both limits allow work. Verify concurrency, rollover and recovery.",
+        "Document deployment and a read-only remaining usage check."
+      ],
+      "passes": true,
+      "risk": "medium",
       "owner": "fullstack"
     }
   ]

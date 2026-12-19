@@ -129,6 +129,7 @@ async function fetchGeoNames(
 
   try {
     const response = await fetch(url, {
+      redirect: 'manual', // A redirect would make an unreserved provider request.
       signal: controller.signal,
     });
 

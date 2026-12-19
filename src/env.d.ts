@@ -41,6 +41,7 @@ export interface Env {
 
   /** Log cache hit events to D1 when true */
   LOG_GEOCODE_HITS?: string;
+  GEONAMES_HOURLY_LIMIT?: string;
   GEONAMES_DAILY_LIMIT?: string;
 
   // =============================================================================

@@ -14,7 +14,8 @@ compatibility_flags = ["nodejs_compat"]
 crons = ["17 3 * * *"]
 
 [vars]
-GEONAMES_DAILY_LIMIT = "500"
+GEONAMES_HOURLY_LIMIT = "800"
+GEONAMES_DAILY_LIMIT = "8000"
 ALLOWED_ORIGINS = "__ALLOWED_ORIGINS__"
 __OPTIONAL_VARS__
 

@@ -36,6 +36,7 @@ function applyCorsHeaders(headers: Headers, origin: string): void {
   headers.set('Vary', 'Origin');
   headers.set('Access-Control-Allow-Methods', ALLOWED_METHODS.join(','));
   headers.set('Access-Control-Allow-Headers', ALLOWED_HEADERS.join(','));
+  headers.set('Access-Control-Expose-Headers', 'Retry-After');
 }
 
 export const corsMiddleware: MiddlewareHandler<AppBindings> = async (

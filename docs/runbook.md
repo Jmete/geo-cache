@@ -14,6 +14,7 @@ Vars (wrangler.toml):
 - `ALLOWED_ORIGINS` (comma-separated list, no spaces)
 - `ALLOW_LOCALHOST_HOSTS` (optional, dev only)
 - `LOG_GEOCODE_HITS` (optional)
+- `GEONAMES_HOURLY_LIMIT` and `GEONAMES_DAILY_LIMIT` (shared provider attempts, default 800 and 8000)
 
 Secrets (wrangler secret put):
 - `GEONAMES_USERNAME`
@@ -190,9 +191,58 @@ Event logging (`geocode_events` table):
 - Cache discrepancies:
   - Confirm KV/D1 bindings are present and D1 rows exist for the key.
 
-## Provider budget and event retention
+## Shared GeoNames budget
 
-1. On the first release with the budget, verify `0004_provider_budget.sql` in the migration step or confirm the `provider_budget` table exists in D1.
-2. Check `GEONAMES_DAILY_LIMIT` in the deployment template. Default 500 attempts per UTC day across all keys, including country and alias searches. Set 0 for cache and dictionary only. Exhaustion returns 429 and Retry-After until midnight UTC. This caps provider attempts only, not Worker traffic or billing.
-3. After release, request `Jeddah, Mecca Region, Saudi Arabia` and verify provider `geonames-local`. Check `npx wrangler d1 execute geo-cache-db --remote --command="SELECT * FROM provider_budget"`. The local lookup should consume no slots. A new remote search should use at most three.
-4. Keep LOG_GEOCODE_HITS unset or false. Check the Worker Cron Trigger at 03:17 UTC. It removes up to 1,000 events older than 30 days per run. Large backlogs may take multiple days to clear.
+All keys using the same D1 database share **800 attempts in any rolling 60 minutes**
+and **8,000 per UTC day**. Tier and IP request limits still apply to every request.
+There is no daily allocation per key. These limits cover only this Worker's provider
+calls. Each search, alias, fallback and retry reserves a slot before fetch, up to
+three per request. Failures and interrupted reservations are never refunded.
+KV hits, D1 hits and local dictionary answers need no provider slots.
+
+The Worker returns HTTP 429 with the same delay in seconds in `Retry-After` and
+`error.details.retryAfter`. Wait for the later of the blocking limits to clear.
+Midnight resets daily usage only. Hourly slots expire individually, even across
+midnight. A retry competes for capacity with other traffic. No manual reset is needed.
+
+Set either limit to `"0"` for cache and dictionary only. Invalid limits also
+disable provider work. In this mode midnight is a retry hint and service requires
+a valid positive configuration. Missing variables use the defaults. A D1
+reservation error stops the fetch. Check the migration before retrying.
+
+### Release and verification
+
+1. Verify both limits in `wrangler.toml.template`. Update any local config still
+   overriding the old daily limit. Follow the CI deployment steps above and confirm
+   `0005_geonames_hour.sql` applies before the new Worker starts.
+2. The migration preserves today's counter. It treats untimed legacy attempts as
+   recent for up to an hour and records writes by the old Worker during deployment.
+   Prefer rollout after 01:00 UTC since the old daily counter may already have
+   discarded yesterday's usage. Leave the tables and trigger intact on rollback.
+3. Check the target D1 database in the Cloudflare console with this read-only query.
+   Match the two caps to the deployed values. Expired rows and stale dates are
+   excluded. The smaller remaining count is the current available capacity.
+   No API keys, input text or provider credentials are returned.
+
+```sql
+WITH usage AS (
+  SELECT (SELECT count(*) FROM geonames_hour
+          WHERE expires_at > unixepoch('now', 'subsec')) AS hour_used,
+         CASE WHEN day = date('now') THEN calls ELSE 0 END AS day_used
+  FROM provider_budget WHERE provider = 'geonames'
+)
+SELECT datetime('now') AS utc, hour_used, max(0, 800 - hour_used) AS hour_left,
+       day_used, max(0, 8000 - day_used) AS day_left
+FROM usage;
+```
+
+4. During quiet traffic, use an authenticated client to request
+   `Jeddah, Mecca Region, Saudi Arabia`. Confirm `geonames-local` and unchanged
+   usage. Repeat a known cached location and confirm `cache.hit` and unchanged
+   usage. Confirm the next uncached provider lookup adds one to three attempts.
+   Check exhaustion locally with `npm run test -- src/providers/budget.test.ts src/integration/geocode.test.ts`
+   to avoid consuming production quota.
+
+## Event retention
+
+Keep LOG_GEOCODE_HITS unset or false. Check the Worker Cron Trigger at 03:17 UTC. It removes up to 1,000 events older than 30 days per run. Large backlogs may take multiple days to clear.

@@ -59,7 +59,10 @@ Notes:
 }
 ```
 
-Status codes include: 400, 401, 403, 405, 429, 500, 502. Honor Retry-After on 429, including a daily budget pause until midnight UTC. Back off on 502.
+Status codes include: 400, 401, 403, 405, 429, 500, 502. Honor `Retry-After` on 429 when present. For a shared GeoNames budget pause,
+`error.details.retryAfter` gives the same delay in seconds until both the rolling
+hour and UTC day allow another attempt. Cache and local dictionary hits remain
+available under the usual request rate limits. Back off on 502.
 
 ## Next.js usage example
 

@@ -476,3 +476,8 @@
 - Decisions: Start timing at first HTTP request because the module clock can read zero. Keep uptime local to each instance.
 - Files: src/index.ts, src/integration/health.test.ts, docs/runbook.md, plans/{prd.json,progress.txt}
 - Notes: 508 tests, typecheck, lint and Wrangler v4 dry run passed. Miniflare reported 5 ms then 126 ms. Production verification pending push.
+
+## F059 - Shared rolling GeoNames budget [COMPLETE]
+- Decisions: D1 conditional update + trigger reserves 800/rolling hour and 8000/UTC day. Keep daily count, conservatively seed untimed usage for up to 1h. Retry after both limits clear. Tier limits unchanged.
+- Files: migrations/0005_geonames_hour.sql, src/{env.d.ts,index.ts,middleware/cors.ts,providers,integration/geocode.test.ts}, package*.json, wrangler.toml.{example,template}, docs/{api,runbook}.md, plans
+- Notes: 517 tests, typecheck, lint, Wrangler v4 local migrations/repeat and dry run passed. Production pending CI deploy. Verify remaining slots via runbook.

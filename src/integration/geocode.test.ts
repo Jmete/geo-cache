@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { Miniflare } from 'miniflare';
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vitest';
 import type { ExecutionContext } from 'hono';
 import type { GeocodeCacheRow } from '../db/schema';
@@ -45,7 +47,7 @@ function createMockD1(initial?: Map<string, GeocodeCacheRow>) {
     prepare: (sql: string) => {
       return {
         bind: (...bindings: unknown[]) => {
-          if (sql.includes('INSERT INTO provider_budget')) {
+          if (sql.includes('UPDATE provider_budget')) {
             return { first: async () => ({ calls: 1 }) };
           }
         if (sql.includes('SELECT') && sql.includes('api_keys')) {
@@ -187,6 +189,7 @@ describe('F038: /v1/geocode cache integration', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -203,6 +206,58 @@ describe('F038: /v1/geocode cache integration', () => {
     expect(fetch).not.toHaveBeenCalled();
     expect(store.size).toBe(0);
     expect(captured.eventCount).toBe(0);
+  });
+
+  it('shares failed attempts and alias retries across Basic and Scale', async () => {
+    const mf = new Miniflare({ cf: false, modules: true, script: 'export default {}', d1Databases: ['DB'] });
+    try {
+      const db = await mf.getD1Database('DB');
+      for (const file of readdirSync('migrations').filter(f => f.endsWith('.sql')).sort()) {
+        await db.prepare(readFileSync(`migrations/${file}`, 'utf8')).run();
+      }
+      await db.prepare(`
+        INSERT INTO api_keys (key_hash, tier, status) VALUES (?, 'basic', 'active'), (?, 'scale', 'active')
+      `).bind(keyHash, await hashApiKey('test-scale', apiSecret)).run();
+      const { kv, store } = createMockKv();
+      const env = { ...createEnv(kv, db), GEONAMES_HOURLY_LIMIT: '2' };
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(Response.json({ geonames: [] }))
+        .mockRejectedValueOnce(new Error('network failure'));
+
+      const first = await app.fetch(createRequest('Testville City, USA'), env, ctx);
+      expect(first.status).toBe(502);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(fetch).mock.calls[0]?.[1]).toMatchObject({ redirect: 'manual' });
+      for (const text of ['Other City, USA', 'Unknown Country']) {
+        const request = createRequest(text);
+        request.headers.set('x-api-key', 'test-scale');
+        request.headers.set('Origin', 'https://allowed.example');
+        const res = await app.fetch(request, env, ctx);
+        expect(res.status).toBe(429);
+        const seconds = Number(res.headers.get('Retry-After'));
+        expect(seconds).toBeGreaterThan(3500);
+        expect(seconds).toBeLessThanOrEqual(3600);
+        expect(res.headers.get('Access-Control-Expose-Headers')).toContain('Retry-After');
+        expect(await res.json()).toMatchObject({
+          error: { code: 'RATE_LIMITED', details: { retryAfter: seconds } },
+        });
+      }
+      expect((await app.fetch(createRequest('Jeddah, KSA'), env, ctx)).status).toBe(200);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(store.size).toBe(0);
+      expect(await db.prepare('SELECT calls FROM provider_budget').first('calls')).toBe(2);
+
+      // With one more slot the primary search runs, but its alias must wait.
+      env.GEONAMES_HOURLY_LIMIT = '3';
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ geonames: [] }));
+      const paused = await app.fetch(createRequest('Testville City, USA'), env, ctx);
+      expect(paused.status).toBe(429);
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(store.size).toBe(0);
+      expect(await db.prepare('SELECT calls FROM provider_budget').first('calls')).toBe(3);
+    } finally {
+      await mf.dispose();
+    }
   });
 
   it('returns provider result, then KV hit, then D1 hit when KV is cleared', async () => {
@@ -248,6 +303,8 @@ describe('F038: /v1/geocode cache integration', () => {
       cache: { hit: true },
     };
 
+    // Both cache layers remain available with provider work disabled.
+    env.GEONAMES_HOURLY_LIMIT = '0';
     const secondResponse = await app.fetch(
       createRequest('Zulfi, Saudi Arabia'),
       env,

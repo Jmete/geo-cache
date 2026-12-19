@@ -14,7 +14,8 @@ compatibility_flags = ["nodejs_compat"]
 crons = ["17 3 * * *"]
 
 [vars]
-GEONAMES_DAILY_LIMIT = "500"
+GEONAMES_HOURLY_LIMIT = "800"
+GEONAMES_DAILY_LIMIT = "8000"
 ALLOWED_ORIGINS = "http://localhost:3000,https://domain.com,https://www.domain.com"
 # Local dev only: enable localhost Host header acceptance
 # ALLOW_LOCALHOST_HOSTS = "true"
