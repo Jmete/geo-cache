@@ -26,7 +26,8 @@ const app = new Hono<AppBindings>();
 const MAX_TEXT_LENGTH = 512;
 const BASE_ALLOWED_HOSTS = new Set(['api.geocache.dev']);
 const DEV_ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1']);
-const bootTime = Date.now();
+// The Workers clock can read zero during module initialization.
+let firstRequestAt: number | undefined;
 
 function getRateLimiterForTier(env: Env, tier: ApiKeyTier): RateLimit {
   switch (tier) {
@@ -44,6 +45,7 @@ function getRateLimiterForTier(env: Env, tier: ApiKeyTier): RateLimit {
 }
 
 app.use('*', async (c, next) => {
+  firstRequestAt ??= Date.now();
   const hostname = new URL(c.req.url).hostname;
   const allowLocalhost = c.env.ALLOW_LOCALHOST_HOSTS === 'true';
   const isAllowed =
@@ -83,10 +85,11 @@ app.use('/v1/geocode', async (c, next) => {
 
 // GET /health - Health check endpoint (no auth required)
 app.get('/health', (c) => {
+  const now = Date.now();
   return c.json({
     status: 'ok',
-    uptimeMs: Math.max(0, Date.now() - bootTime),
-    timestamp: new Date().toISOString(),
+    uptimeMs: Math.max(0, now - (firstRequestAt ?? now)),
+    timestamp: new Date(now).toISOString(),
   });
 });
 

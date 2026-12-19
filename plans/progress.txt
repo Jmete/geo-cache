@@ -471,3 +471,8 @@
 - Decisions: Apply pending migrations via DB --remote after config render. Keep active deploy running to avoid interrupting migrations.
 - Files: .github/workflows/deploy.yml, docs/runbook.md, cloudflare-steps.txt, plans/{prd.json,progress.txt}
 - Notes: Wrangler v4 local apply, repeat, failure and deploy dry-run verified. CI token needs D1 write access. Remote run pending push.
+
+## F058 - Correct Worker health uptime [COMPLETE]
+- Decisions: Start timing at first HTTP request because the module clock can read zero. Keep uptime local to each instance.
+- Files: src/index.ts, src/integration/health.test.ts, docs/runbook.md, plans/{prd.json,progress.txt}
+- Notes: 508 tests, typecheck, lint and Wrangler v4 dry run passed. Miniflare reported 5 ms then 126 ms. Production verification pending push.

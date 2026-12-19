@@ -69,6 +69,11 @@ with the running Worker because a failed deployment leaves applied migrations in
 2. Check that **Apply D1 migrations** lists the applied files or reports no pending migrations.
 3. Confirm **Deploy** succeeded and check `https://api.geocache.dev/health`.
 
+Expect HTTP 200 and `status: "ok"`. The `uptimeMs` field measures time since
+the first HTTP request handled by this Worker instance. It can reset when
+Cloudflare routes a request to another instance. Use an external monitor
+to measure service availability.
+
 For local testing with a configured `wrangler.toml`, run
 ```
 npx wrangler d1 migrations apply DB --local

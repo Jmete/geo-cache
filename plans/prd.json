@@ -972,6 +972,19 @@
       "passes": true,
       "risk": "medium",
       "owner": "devops"
+    },
+    {
+      "id": "F058",
+      "category": "observability",
+      "description": "Report per-instance uptime on GET /health when the Worker clock starts at zero.",
+      "dependencies": ["F033"],
+      "steps": [
+        "Measure from the first HTTP request handled by the instance.",
+        "Verify elapsed time across requests and clamp negative clock adjustments to zero."
+      ],
+      "passes": true,
+      "risk": "low",
+      "owner": "fullstack"
     }
   ]
 }
