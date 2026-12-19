@@ -461,3 +461,8 @@
 - Decisions: Atomically reserve each fetch in D1; default 500 per UTC day; prune up to 1000 events older than 30d daily; allow KV failures to degrade to D1
 - Files: migrations/0004_provider_budget.sql, src/{providers,events,cache,env.d.ts,geocode,index.ts,integration}, wrangler.toml.{example,template}, docs/runbook.md, plans
 - Notes: Wrangler v4 local migrations and dry-run passed. Apply migration before deploy.
+
+## F056 - Refresh TenderScore geocodes on demand [COMPLETE]
+- Decisions: Version local responses in place; expire questionable results after 24h; refresh individual retries and honor budget pauses
+- Files: .gitignore, docs/{api,performance}.md, plans. Keep the companion patch and TenderScore source outside this public repository.
+- Notes: Sibling has no Git metadata. Patch verified forward/reverse. Server typecheck passed, 322 tests passed, 4 skipped.

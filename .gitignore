@@ -12,3 +12,4 @@ wrangler.toml
 
 inputs.txt
 provider-inputs.txt
+/integrations/tenderscore.patch

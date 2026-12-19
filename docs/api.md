@@ -24,9 +24,9 @@ Rules:
 ```
 {
   "input": {
-    "raw": "Riyadh, Saudi Arabia",
-    "normalizedKey": "SA||riyadh|"
+    "raw": "Riyadh, Saudi Arabia"
   },
+  "normalizedKey": "SA||riyadh|",
   "canonical": {
     "countryIso2": "SA",
     "countryName": "Saudi Arabia",
@@ -35,16 +35,10 @@ Rules:
     "displayName": "Riyadh, Riyadh Region, Saudi Arabia"
   },
   "granularity": "city",
-  "point": { "lat": 24.6877, "lon": 46.7219 },
-  "bbox": [46.5, 24.5, 47.1, 24.9],
-  "confidence": 0.92,
-  "flags": {
-    "ambiguous": false,
-    "adminMismatch": false,
-    "providerFallback": false,
-    "multiArea": false
-  },
-  "provider": "geonames",
+  "point": { "lat": 24.68773, "lon": 46.72185 },
+  "confidence": 1,
+  "flags": {},
+  "provider": "geonames-local",
   "cache": { "hit": false }
 }
 ```
@@ -65,7 +59,7 @@ Notes:
 }
 ```
 
-Status codes include: 400, 401, 403, 405, 429, 500, 502. Retryable errors are 429 and 502.
+Status codes include: 400, 401, 403, 405, 429, 500, 502. Honor Retry-After on 429, including a daily budget pause until midnight UTC. Back off on 502.
 
 ## Next.js usage example
 
@@ -117,7 +111,7 @@ export async function POST(req: Request) {
 
 ## Rendering rules by granularity
 
-- `city`: render a city marker at `point`. Label using `canonical.displayName`.
+- `city`: render a city marker only if `point` exists. Label using `canonical.displayName`.
 - `region`: render a region marker at `point` (if available); label as `"Region, Country"`.
 - `country`: render a country marker at `point` (country centroid when available).
 - `multi`: render a country-level marker and show a "Multiple Areas" disclaimer; do not imply a specific city.
@@ -126,6 +120,15 @@ When `flags.ambiguous=true`, consider a lower-confidence UI treatment (lighter m
 
 ## Caching expectations
 
-- The first successful resolution is persisted in D1 and written to KV.
-- Subsequent calls with the same normalized input return the cached response deterministically.
-- `cache.hit=true` indicates KV or D1 cached results.
+- [Saudi dictionary](saudi-data.md) matches return `geonames-local` and bypass storage after authentication. Include the country, for example `جدة، منطقة مكة المكرمة، السعودية`. A single token is interpreted as a country.
+- For city lookups, check granularity before using the coordinates. A city miss may return the requested region with `flags.providerFallback=true`.
+- KV holds unresolved, ambiguous, mismatched and region fallback results for 24 hours. Strong remote matches persist in D1 and are cached in KV for 30 days. Provider errors are never stored as locations.
+- A KV or D1 hit reports `cache.hit=true`. The Worker always echoes the current request text. Storage uses a private `geo:v2:` prefix. Treat the public `normalizedKey` as opaque.
+
+## TenderScore integration
+
+Release the updated Worker before rebuilding and restarting TenderScore's server and worker.
+
+1. Retry one questionable place from the admin places list. An individual retry or manual spelling bypasses the local response cache. The Worker still enforces its own cache and budget.
+2. Inspect the returned name, region and granularity. A region fallback must never appear as a verified city.
+3. Bulk retries reuse current answers and cached spellings. Older cache versions refresh only on demand. Existing approved coordinates remain unchanged until deliberately reprocessed.

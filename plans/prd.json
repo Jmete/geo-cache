@@ -945,6 +945,20 @@
       "passes": true,
       "risk": "medium",
       "owner": "fullstack"
+    },
+    {
+      "id": "F056",
+      "category": "functional",
+      "description": "Refresh TenderScore geocodes on demand",
+      "dependencies": [],
+      "steps": [
+        "Version local responses in place",
+        "expire questionable results after 24h",
+        "refresh individual retries and honor budget pauses"
+      ],
+      "passes": true,
+      "risk": "medium",
+      "owner": "fullstack"
     }
   ]
 }

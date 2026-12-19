@@ -33,7 +33,7 @@ Run the benchmark script (requires an API key):
 API_KEY=your-key node scripts/perf-geocode.mjs \
   --url https://api.example.com/v1/geocode \
   --origin https://app.example.com \
-  --text "Riyadh, Saudi Arabia" \
+  --text "Paris, France" \
   --runs 50 \
   --warmup 1 \
   --concurrency 1
@@ -51,9 +51,9 @@ Use `--pace-ms` if you are close to rate limits.
 ### 4) D1 hit validation
 
 1) Run once to populate D1.
-2) Delete the KV entry using the normalized key from the script output:
+2) In a test environment, delete the KV entry using the current storage prefix and the normalized key from the script output:
 ```
-wrangler kv:key delete --namespace-id <KV_NAMESPACE_ID> "<normalizedKey>" --remote
+npx wrangler kv key delete "geo:v2:<normalizedKey>" --binding GEO_KV --remote
 ```
 3) Re-run the script; use `wrangler tail` to confirm `geocode.cache_hit` with
    `cache: d1`.
@@ -61,10 +61,10 @@ wrangler kv:key delete --namespace-id <KV_NAMESPACE_ID> "<normalizedKey>" --remo
 
 ### 5) Provider call validation
 
-1) Ensure both KV and D1 are clear for the input:
+1) Prefer an unused input outside the Saudi dictionary. If necessary clear KV and D1 in a test environment only:
 ```
 wrangler d1 execute <DB_NAME> --remote \
-  --command="DELETE FROM geocode_cache WHERE input_norm_key='<normalizedKey>';"
+  --command="DELETE FROM geocode_cache WHERE input_norm_key='geo:v2:<normalizedKey>';"
 ```
 2) Run the script again and confirm `cache.hit=false` and a
    `geocode.provider_call` log entry.
@@ -77,7 +77,7 @@ If your rate limit is 50 requests per 10 seconds, add pacing:
 API_KEY=your-key node scripts/perf-geocode.mjs \
   --url https://api.example.com/v1/geocode \
   --origin https://app.example.com \
-  --text "Riyadh, Saudi Arabia" \
+  --text "Paris, France" \
   --runs 50 \
   --warmup 1 \
   --concurrency 1 \
