@@ -1,3 +1,4 @@
+import type { GeoNamesSession } from '../providers/geonames/client';
 /**
  * Cache Key Orchestration Module (F017)
  *
@@ -17,7 +18,6 @@ import { parseLocation } from '../parser';
 import { resolveCountryToIso2 } from '../country';
 import {
   resolveCountryToIso2Async,
-  type ResolveCountryAsyncOptions,
   ProviderTimeoutError,
   ProviderFetchError,
 } from '../country/resolve-async';
@@ -51,6 +51,7 @@ export interface GenerateCacheKeyAsyncOptions {
   geonamesUsername: string;
   /** Timeout in milliseconds for GeoNames requests */
   timeout?: number;
+  session?: GeoNamesSession;
 }
 
 // =============================================================================
@@ -175,14 +176,9 @@ export async function generateCacheKeyAsync(
   const parsed = parseLocation(text);
 
   // Step 2: Resolve country to ISO2 with GeoNames fallback
-  const resolveOptions: ResolveCountryAsyncOptions =
-    options.timeout !== undefined
-      ? { geonamesUsername: options.geonamesUsername, timeout: options.timeout }
-      : { geonamesUsername: options.geonamesUsername };
-
   const countryResult = await resolveCountryToIso2Async(
     parsed.countryText,
-    resolveOptions
+    options
   );
 
   const countryIso2 = countryResult.iso2;

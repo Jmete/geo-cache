@@ -264,14 +264,6 @@ describe('resolveGeocode', () => {
         ok: true,
         json: () =>
           Promise.resolve({
-            totalResultsCount: 0,
-            geonames: [],
-          }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
             totalResultsCount: 1,
             geonames: [
               {
@@ -304,89 +296,37 @@ describe('resolveGeocode', () => {
     expect(response.point).toEqual({ lat: 28.3998, lon: 36.5715 });
     expect(response.flags.providerFallback).toBe(true);
     expect(response.flags.ambiguous).toBeFalsy();
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    const thirdUrl = fetchMock.mock.calls[2]?.[0] as string;
-    expect(thirdUrl).toContain('q=Tabuk');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const secondUrl = fetchMock.mock.calls[1]?.[0] as string;
+    expect(secondUrl).toContain('q=Tabuk');
   });
 
-  it('falls back to region-level result when city candidate is missing', async () => {
-    const fetchMock = vi.mocked(fetch);
-    fetchMock
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 0,
-            geonames: [],
-          }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 0,
-            geonames: [],
-          }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 0,
-            geonames: [],
-          }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 0,
-            geonames: [],
-          }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 1,
-            geonames: [
-              {
-                geonameId: 108662,
-                countryCode: 'SA',
-                countryName: 'Saudi Arabia',
-                name: 'Tabuk',
-                lat: '28.3979',
-                lng: '36.5662',
-                fcl: 'A',
-                fcode: 'ADM1',
-                adminName1: 'Tabuk',
-              },
-            ],
-          }),
-      } as Response);
+  it('uses a temporary regional fallback for a missing Saudi city', async () => {
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ geonames: [] }));
+    const { kv } = createMockKv();
+    const { db, captured } = createMockD1(new Map());
+    const result = await resolveGeocode('Nonexistent City, Tabuk, Saudi Arabia', {
+      kv, db, geonamesUsername: 'test',
+    });
+    expect(result.granularity).toBe('region');
+    expect(result.canonical.admin1).toBe('Tabuk Region');
+    expect(result.canonical.city).toBeUndefined();
+    expect(result.flags.providerFallback).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(captured.insertCount).toBe(1);
+  });
 
+  it('includes remote country resolution in the three-call limit', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json({ geonames: [{ countryCode: 'CA' }] }))
+      .mockImplementation(async () => Response.json({ geonames: [] }));
     const { kv } = createMockKv();
     const { db } = createMockD1(new Map());
-
-    const response = await resolveGeocode(
-      'Nonexistent City, Tabuk, Saudi Arabia',
-      {
-        kv,
-        db,
-        geonamesUsername: 'test',
-      }
-    );
-
-    expect(response.granularity).toBe('region');
-    expect(response.canonical.admin1).toBe('Tabuk');
-    expect(response.canonical.city).toBeUndefined();
-    expect(response.point).toEqual({ lat: 28.3979, lon: 36.5662 });
-    expect(response.flags.providerFallback).toBe(true);
-    expect(response.flags.ambiguous).toBeFalsy();
-    expect(fetchMock).toHaveBeenCalledTimes(5);
-    const fifthUrl = fetchMock.mock.calls[4]?.[0] as string;
-    expect(fifthUrl).toContain('q=Tabuk');
-    expect(fifthUrl).toContain('featureCode=ADM1');
+    const result = await resolveGeocode('Unknown City, Ontario, NonstandardCountry', {
+      kv, db, geonamesUsername: 'test',
+    });
+    expect(result.point).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it('returns low-confidence response when provider yields no candidates', async () => {

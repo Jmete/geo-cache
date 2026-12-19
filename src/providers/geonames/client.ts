@@ -25,7 +25,26 @@ const DEFAULT_COUNTRY_FEATURE_CODES = [
 // Types
 // =============================================================================
 
+/** One request shares its deadline and call allowance across country and place search. */
+export class GeoNamesSession {
+  remaining = 3;
+  private readonly deadline: number;
+
+  constructor(timeout: number) {
+    this.deadline = Date.now() + timeout;
+  }
+
+  nextTimeout(): number {
+    const timeout = this.deadline - Date.now();
+    if (timeout <= 0) throw new ProviderTimeoutError();
+    if (this.remaining <= 0) throw new ProviderFetchError('GeoNames call limit reached');
+    this.remaining--;
+    return timeout;
+  }
+}
+
 export interface GeoNamesConfig {
+  session?: GeoNamesSession;
   username: string;
   timeout?: number;
 }
@@ -95,7 +114,8 @@ async function fetchGeoNames(
   params: GeoNamesParams,
   config: GeoNamesConfig
 ): Promise<GeoNamesSearchResult[]> {
-  const { username, timeout = DEFAULT_TIMEOUT_MS } = config;
+  const { username } = config;
+  const timeout = config.session?.nextTimeout() ?? config.timeout ?? DEFAULT_TIMEOUT_MS;
   const url = buildGeoNamesUrl({ inclBbox: 'true', ...params }, username);
 
   const controller = new AbortController();
@@ -223,6 +243,7 @@ export async function searchCountryPCLI(
 }
 
 export interface GeoNamesCitySearchOptions {
+  adminCode1?: string;
   maxRows?: number;
   fuzzy?: number;
   featureClass?: string | null;
@@ -250,6 +271,7 @@ export async function searchCity(
     fuzzy: String(fuzzy),
   };
 
+  if (options.adminCode1) params.adminCode1 = options.adminCode1;
   if (featureClass) {
     params.featureClass = featureClass;
   }

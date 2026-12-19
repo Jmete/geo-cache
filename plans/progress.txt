@@ -446,3 +446,8 @@
 - Decisions: Use region-bound aliases for 24 cities and 13 regions; preserve approximate region boxes and support Arabic separators
 - Files: src/{saudi,parser,country,geocode,integration}, docs/saudi-data.md, plans
 - Notes: Ras Al Khair left to search. Preserve GeoNames and OSM attribution.
+
+## F053 - Bound GeoNames work and reject wrong places [COMPLETE]
+- Decisions: Share 7s and three calls including country search; validate name, region, feature and point; use temporary region fallback instead of repeated city searches
+- Files: src/{providers/geonames,geocode,cache,cache-key,country}, plans
+- Notes: Conservative 0.90 similarity floor for non-exact names.

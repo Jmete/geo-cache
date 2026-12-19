@@ -51,6 +51,12 @@ export async function readGeocodeFromKv(
   }
 }
 
+// A region returned for a missing city must not permanently mask a future match.
+export function isTemporaryResult(response: GeocodeResponse): boolean {
+  return !response.point || !!response.flags.ambiguous || !!response.flags.adminMismatch ||
+    (response.granularity === 'region' && !!response.flags.providerFallback);
+}
+
 export async function writeGeocodeToKv(
   kv: KVNamespace,
   key: string,
@@ -60,6 +66,6 @@ export async function writeGeocodeToKv(
   const serialized = serializeGeocodeResponse(payload);
   if (new TextEncoder().encode(storageKey(key)).length > 512) return;
   await kv.put(storageKey(key), serialized, {
-    expirationTtl: response.point ? KV_CACHE_TTL_SECONDS : 86400,
+    expirationTtl: isTemporaryResult(response) ? 86400 : KV_CACHE_TTL_SECONDS,
   });
 }

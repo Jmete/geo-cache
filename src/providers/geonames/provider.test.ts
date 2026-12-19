@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { GeoNamesProvider } from './provider';
-import { ProviderTimeoutError } from './client';
+import { GeoNamesSession, ProviderTimeoutError } from './client';
 
 const mockFetch = vi.fn();
 
@@ -60,194 +60,50 @@ describe('GeoNamesProvider (city search)', () => {
     expect(fetchOptions?.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('falls back to relaxed city search when strict results are empty', async () => {
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 0,
-            geonames: [],
-          }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 1,
-            geonames: [
-              {
-                geonameId: 108410,
-                countryCode: 'SA',
-                countryName: 'Saudi Arabia',
-                name: 'Riyadh',
-                lat: '24.7136',
-                lng: '46.6753',
-                fcl: 'P',
-                fcode: 'PPLC',
-                adminName1: 'Riyadh Region',
-              },
-            ],
-          }),
-      });
+  const config = { timeout: 5000, credentials: { username: 'testuser' } };
+  const query = { city: 'Raniyah', admin1: 'Mecca Region', countryIso2: 'SA', granularityHint: 'city' } as const;
+  const row = {
+    geonameId: 1, countryCode: 'SA', name: 'Raniyah', lat: '21', lng: '42',
+    fcl: 'P', fcode: 'PPL', adminCode1: '14',
+  };
 
-    const provider = new GeoNamesProvider();
-    const result = await provider.search(
-      { city: 'Riyadh', countryIso2: 'SA', granularityHint: 'city' },
-      { timeout: 5000, credentials: { username: 'testuser' } }
-    );
-
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-    const strictUrl = mockFetch.mock.calls[0]?.[0] as string;
-    const fallbackUrl = mockFetch.mock.calls[1]?.[0] as string;
-    expect(strictUrl).toContain('featureClass=P');
-    expect(strictUrl).toContain('inclBbox=true');
-    expect(fallbackUrl).not.toContain('featureClass=P');
-    expect(fallbackUrl).toContain('fuzzy=1');
-    expect(fallbackUrl).toContain('inclBbox=true');
+  it.each([
+    { name: 'Raqiyah' }, { fcl: 'S', fcode: 'SCH' }, { fcode: 'PPLX' },
+    { adminCode1: '10' }, { countryCode: 'EG' }, { lat: '95' }, { lng: '' },
+  ])('rejects an unsafe city match %j and returns only its requested region', async patch => {
+    mockFetch.mockResolvedValueOnce(Response.json({ geonames: [{ ...row, ...patch }] }));
+    const result = await new GeoNamesProvider().search(query, config);
+    expect(mockFetch).toHaveBeenCalledOnce();
+    expect(mockFetch.mock.calls[0]?.[0]).toContain('adminCode1=14');
     expect(result.usedFallback).toBe(true);
-    expect(result.candidates).toHaveLength(1);
+    expect(result.candidates[0]?.featureCode).toBe('ADM1');
+    expect(result.candidates[0]?.city).toBeUndefined();
   });
 
-  it('retries with city alias when city name contains a city suffix', async () => {
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 0,
-            geonames: [],
-          }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 0,
-            geonames: [],
-          }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 1,
-            geonames: [
-              {
-                geonameId: 101628,
-                countryCode: 'SA',
-                countryName: 'Saudi Arabia',
-                name: 'Tabuk',
-                lat: '28.3998',
-                lng: '36.5715',
-                fcl: 'P',
-                fcode: 'PPLA',
-                adminName1: 'Tabuk',
-              },
-            ],
-          }),
-      });
-
-    const provider = new GeoNamesProvider();
-    const result = await provider.search(
-      { city: 'Tabuk City', countryIso2: 'SA', granularityHint: 'city' },
-      { timeout: 5000, credentials: { username: 'testuser' } }
-    );
-
-    expect(mockFetch).toHaveBeenCalledTimes(3);
-    const firstUrl = mockFetch.mock.calls[0]?.[0] as string;
-    const secondUrl = mockFetch.mock.calls[1]?.[0] as string;
-    const thirdUrl = mockFetch.mock.calls[2]?.[0] as string;
-    expect(firstUrl).toContain('q=Tabuk+City');
-    expect(secondUrl).toContain('q=Tabuk+City');
-    expect(secondUrl).not.toContain('featureClass=P');
-    expect(thirdUrl).toContain('q=Tabuk');
-    expect(thirdUrl).toContain('featureClass=P');
-    expect(result.usedFallback).toBe(true);
-    expect(result.candidates).toHaveLength(1);
+  it('uses the region code to disambiguate identical names', async () => {
+    mockFetch.mockResolvedValueOnce(Response.json({ geonames: [
+      { ...row, adminCode1: '10', geonameId: 2 }, row,
+    ] }));
+    const result = await new GeoNamesProvider().search(query, config);
+    expect(result.candidates.map(c => c.providerId)).toEqual(['1']);
+    expect(result.candidates[0]?.admin1).toBe('Mecca Region');
   });
 
-  it('falls back to region search when city search has no candidates', async () => {
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 0,
-            geonames: [],
-          }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 0,
-            geonames: [],
-          }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 0,
-            geonames: [],
-          }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 0,
-            geonames: [],
-          }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 1,
-            geonames: [
-              {
-                geonameId: 108662,
-                countryCode: 'SA',
-                countryName: 'Saudi Arabia',
-                name: 'Tabuk',
-                lat: '28.3979',
-                lng: '36.5662',
-                fcl: 'A',
-                fcode: 'ADM1',
-                adminName1: 'Tabuk',
-              },
-            ],
-          }),
-      });
+  it('limits a city alias and region fallback to three distinct calls', async () => {
+    mockFetch.mockImplementation(async () => Response.json({ geonames: [] }));
+    await new GeoNamesProvider().search({
+      ...query, city: 'Missing City', countryIso2: 'CA', admin1: 'Ontario',
+    }, config);
+    expect(mockFetch.mock.calls.map(([url]) => new URL(url).searchParams.get('q')))
+      .toEqual(['Missing City', 'Missing', 'Ontario']);
+  });
 
-    const provider = new GeoNamesProvider();
-    const result = await provider.search(
-      {
-        city: 'Nonexistent City',
-        admin1: 'Tabuk',
-        countryIso2: 'SA',
-        granularityHint: 'city',
-      },
-      { timeout: 5000, credentials: { username: 'testuser' } }
-    );
-
-    expect(mockFetch).toHaveBeenCalledTimes(5);
-    const cityStrictUrl = mockFetch.mock.calls[0]?.[0] as string;
-    const cityFallbackUrl = mockFetch.mock.calls[1]?.[0] as string;
-    const cityAliasStrictUrl = mockFetch.mock.calls[2]?.[0] as string;
-    const cityAliasFallbackUrl = mockFetch.mock.calls[3]?.[0] as string;
-    const regionUrl = mockFetch.mock.calls[4]?.[0] as string;
-    expect(cityStrictUrl).toContain('q=Nonexistent+City');
-    expect(cityFallbackUrl).toContain('q=Nonexistent+City');
-    expect(cityAliasStrictUrl).toContain('q=Nonexistent');
-    expect(cityAliasFallbackUrl).toContain('q=Nonexistent');
-    expect(regionUrl).toContain('q=Tabuk');
-    expect(regionUrl).toContain('featureCode=ADM1');
-    expect(result.usedFallback).toBe(true);
-    expect(result.candidates).toHaveLength(1);
-    expect(result.candidates[0]?.admin1).toBe('Tabuk');
+  it('counts elapsed time across calls', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(100);
+    const session = new GeoNamesSession(7000);
+    expect(session.nextTimeout()).toBe(7000);
+    now.mockReturnValue(7100);
+    expect(() => session.nextTimeout()).toThrow(ProviderTimeoutError);
   });
 
   it('maps GeoNames results to provider candidates with lat/lon and providerId', async () => {
@@ -329,14 +185,14 @@ describe('GeoNamesProvider (region search)', () => {
           geonames: [
             {
               geonameId: 108662,
-              countryCode: 'SA',
-              countryName: 'Saudi Arabia',
-              name: 'Riyadh Region',
+              countryCode: 'CA',
+              countryName: 'Canada',
+              name: 'Ontario',
               lat: '23.9',
               lng: '45.0',
               fcl: 'A',
               fcode: 'ADM1',
-              adminName1: 'Riyadh Region',
+              adminName1: 'Ontario',
             },
           ],
         }),
@@ -345,15 +201,15 @@ describe('GeoNamesProvider (region search)', () => {
     const provider = new GeoNamesProvider();
 
     await provider.search(
-      { admin1: 'Riyadh Region', countryIso2: 'SA', granularityHint: 'region' },
+      { admin1: 'Ontario', countryIso2: 'CA', granularityHint: 'region' },
       { timeout: 5000, credentials: { username: 'testuser' } }
     );
 
     expect(mockFetch).toHaveBeenCalledOnce();
     const calledUrl = mockFetch.mock.calls[0]?.[0] as string;
     expect(calledUrl).toContain('secure.geonames.org/searchJSON');
-    expect(calledUrl).toContain('q=Riyadh+Region');
-    expect(calledUrl).toContain('country=SA');
+    expect(calledUrl).toContain('q=Ontario');
+    expect(calledUrl).toContain('country=CA');
     expect(calledUrl).toContain('featureClass=A');
     expect(calledUrl).toContain('featureCode=ADM1');
     expect(calledUrl).toContain('fuzzy=0.8');
@@ -361,52 +217,17 @@ describe('GeoNamesProvider (region search)', () => {
     expect(calledUrl).toContain('maxRows=10');
   });
 
-  it('falls back to relaxed ADM1 search when strict results are empty', async () => {
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 0,
-            geonames: [],
-          }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            totalResultsCount: 1,
-            geonames: [
-              {
-                geonameId: 108662,
-                countryCode: 'SA',
-                countryName: 'Saudi Arabia',
-                name: 'Riyadh Region',
-                lat: '23.9',
-                lng: '45.0',
-                fcl: 'A',
-                fcode: 'ADM2',
-                adminName1: 'Riyadh Region',
-              },
-            ],
-          }),
-      });
-
-    const provider = new GeoNamesProvider();
-    const result = await provider.search(
-      { admin1: 'Riyadh Region', countryIso2: 'SA', granularityHint: 'region' },
+  it('does not use a district as a region', async () => {
+    mockFetch.mockResolvedValueOnce(Response.json({ geonames: [{
+      geonameId: 1, countryCode: 'CA', name: 'Ontario', fcl: 'A',
+      fcode: 'ADM2', lat: '51', lng: '-85',
+    }] }));
+    const result = await new GeoNamesProvider().search(
+      { admin1: 'Ontario', countryIso2: 'CA', granularityHint: 'region' },
       { timeout: 5000, credentials: { username: 'testuser' } }
     );
-
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-    const strictUrl = mockFetch.mock.calls[0]?.[0] as string;
-    const fallbackUrl = mockFetch.mock.calls[1]?.[0] as string;
-    expect(strictUrl).toContain('featureCode=ADM1');
-    expect(strictUrl).toContain('inclBbox=true');
-    expect(fallbackUrl).not.toContain('featureCode=ADM1');
-    expect(fallbackUrl).toContain('inclBbox=true');
-    expect(result.usedFallback).toBe(true);
-    expect(result.candidates).toHaveLength(1);
+    expect(result.candidates).toEqual([]);
+    expect(mockFetch).toHaveBeenCalledOnce();
   });
 
   it('maps ADM1 results to admin1 candidates without city', async () => {
@@ -418,14 +239,14 @@ describe('GeoNamesProvider (region search)', () => {
           geonames: [
             {
               geonameId: 108662,
-              countryCode: 'SA',
-              countryName: 'Saudi Arabia',
-              name: 'Riyadh Region',
+              countryCode: 'CA',
+              countryName: 'Canada',
+              name: 'Ontario',
               lat: '23.9',
               lng: '45.0',
               fcl: 'A',
               fcode: 'ADM1',
-              adminName1: 'Riyadh Region',
+              adminName1: 'Ontario',
             },
           ],
         }),
@@ -433,7 +254,7 @@ describe('GeoNamesProvider (region search)', () => {
 
     const provider = new GeoNamesProvider();
     const result = await provider.search(
-      { admin1: 'Riyadh Region', countryIso2: 'SA', granularityHint: 'region' },
+      { admin1: 'Ontario', countryIso2: 'CA', granularityHint: 'region' },
       { timeout: 5000, credentials: { username: 'testuser' } }
     );
 
@@ -443,8 +264,8 @@ describe('GeoNamesProvider (region search)', () => {
       throw new Error('Expected candidate to be defined');
     }
     expect(candidate.providerId).toBe('108662');
-    expect(candidate.countryIso2).toBe('SA');
-    expect(candidate.admin1).toBe('Riyadh Region');
+    expect(candidate.countryIso2).toBe('CA');
+    expect(candidate.admin1).toBe('Ontario');
     expect(candidate.city).toBeUndefined();
     expect(candidate.featureClass).toBe('A');
     expect(candidate.featureCode).toBe('ADM1');

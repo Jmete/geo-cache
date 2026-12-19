@@ -1,3 +1,4 @@
+import type { GeoNamesSession } from '../providers/geonames/client';
 /**
  * Async Country Resolution with GeoNames Fallback (F016)
  *
@@ -29,6 +30,7 @@ import {
 export interface ResolveCountryAsyncOptions {
   geonamesUsername: string;
   timeout?: number;
+  session?: GeoNamesSession;
 }
 
 export interface ResolveCountryResult {
@@ -92,10 +94,11 @@ export async function resolveCountryToIso2Async(
   }
 
   // Step 3: Call GeoNames PCLI search
-  const geonamesConfig =
-    options.timeout !== undefined
-      ? { username: options.geonamesUsername, timeout: options.timeout }
-      : { username: options.geonamesUsername };
+  const geonamesConfig = {
+    username: options.geonamesUsername,
+    ...(options.timeout !== undefined && { timeout: options.timeout }),
+    ...(options.session && { session: options.session }),
+  };
   const geonamesResult = await searchCountryPCLI(
     countryText.trim(),
     geonamesConfig

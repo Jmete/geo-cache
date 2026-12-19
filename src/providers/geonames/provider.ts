@@ -11,8 +11,11 @@ import type {
   ProviderSearchResult,
 } from '../types';
 import type { GeoBbox, ProviderCandidate } from '../../types/api';
+import { placeName, saudiRegion } from '../../saudi';
+import { tokenSimilarity } from '../../scoring';
 import { getCountryName } from '../../country';
 import {
+  GeoNamesSession,
   ProviderFetchError,
   searchCountryPCLI,
   searchAdmin1,
@@ -40,7 +43,10 @@ function mapBaseCandidate(
   const lat = Number(result.lat);
   const lon = Number(result.lng);
 
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+  if (!result.lat?.trim() || !result.lng?.trim() ||
+      !Number.isFinite(lat) || !Number.isFinite(lon) ||
+      Math.abs(lat) > 90 || Math.abs(lon) > 180 ||
+      result.countryCode?.toUpperCase() !== fallbackCountryIso2) {
     return null;
   }
 
@@ -48,7 +54,7 @@ function mapBaseCandidate(
     return null;
   }
 
-  const countryIso2 = (result.countryCode?.trim() || fallbackCountryIso2).toUpperCase();
+  const countryIso2 = result.countryCode.toUpperCase();
   const countryName = result.countryName?.trim() || countryIso2;
 
   const candidate: ProviderCandidate = {
@@ -150,130 +156,73 @@ function mapCountryCandidate(
   return mapBaseCandidate(result, fallbackCountryIso2);
 }
 
-function buildCityQueryVariants(city: string): string[] {
-  const trimmed = city.trim();
-  if (!trimmed) {
-    return [];
-  }
-
-  const variants = new Set<string>([trimmed]);
-
-  const withoutCitySuffix = trimmed.replace(/\s+city$/i, '').trim();
-  if (withoutCitySuffix) {
-    variants.add(withoutCitySuffix);
-  }
-
-  const withoutCityPrefix = trimmed.replace(/^city\s+of\s+/i, '').trim();
-  if (withoutCityPrefix) {
-    variants.add(withoutCityPrefix);
-  }
-
-  return Array.from(variants);
+function matchesName(requested: string, actual?: string): boolean {
+  if (!actual) return false;
+  const a = placeName(requested);
+  const b = placeName(actual);
+  return !!a && (a === b || tokenSimilarity(a, b) >= 0.9);
 }
 
 export class GeoNamesProvider implements Provider {
+  constructor(private readonly session?: GeoNamesSession) {}
+
   readonly name = 'geonames';
 
   async search(
     query: ProviderQuery,
     config: ProviderConfig
   ): Promise<ProviderSearchResult> {
-    const geoNamesConfig = toGeoNamesConfig(config);
-    if (query.granularityHint === 'city' && query.city) {
-      const cityVariants = buildCityQueryVariants(query.city);
-
-      for (const [index, cityVariant] of cityVariants.entries()) {
-        const isAliasVariant = index > 0;
-
-        const results = await searchCity(
-          cityVariant,
-          query.countryIso2,
-          geoNamesConfig
-        );
+    const session = this.session ?? new GeoNamesSession(config.timeout);
+    const geoNamesConfig = { ...toGeoNamesConfig(config), session };
+    const region = query.countryIso2 === 'SA' ? saudiRegion(query.admin1) : undefined;
+    const citySearch = query.granularityHint === 'city';
+    if (citySearch && query.city) {
+      const alias = query.city.replace(/^city of\s+|\s+city$/gi, '').trim();
+      const variants = new Set([query.city, alias]);
+      for (const city of variants) {
+        if (!city || !session.remaining) continue;
+        const results = await searchCity(city, query.countryIso2, geoNamesConfig,
+          region ? { adminCode1: region.code } : {});
         const candidates = results
-          .map((result) => mapCityCandidate(result, query.countryIso2))
+          .filter(row => row.fcl === 'P' && /^(PPL|PPLA[2-5]?|PPLC|PPLL)$/.test(row.fcode))
+          .filter(row => matchesName(city, row.name))
+          .filter(row => {
+            if (!query.admin1) return true;
+            if (!region) return matchesName(query.admin1, row.adminName1);
+            return (row.adminCode1 ?? saudiRegion(row.adminName1)?.code) === region.code;
+          })
+          .map(row => mapCityCandidate(row, query.countryIso2))
           .filter((candidate): candidate is ProviderCandidate => candidate !== null);
-
-        if (candidates.length > 0) {
-          return { candidates, usedFallback: isAliasVariant };
-        }
-
-        const fallbackResults = await searchCity(
-          cityVariant,
-          query.countryIso2,
-          geoNamesConfig,
-          { featureClass: null, fuzzy: 1 }
-        );
-        const fallbackCandidates = fallbackResults
-          .map((result) => mapCityCandidate(result, query.countryIso2))
-          .filter((candidate): candidate is ProviderCandidate => candidate !== null);
-
-        if (fallbackCandidates.length > 0) {
-          return { candidates: fallbackCandidates, usedFallback: true };
+        if (candidates.length) {
+          if (region) for (const candidate of candidates) candidate.admin1 = region.name;
+          const exact = candidates.filter(c => placeName(c.city ?? '') === placeName(city));
+          return {
+            candidates: exact.length ? exact : candidates,
+            usedFallback: city !== query.city,
+          };
         }
       }
-
-      if (query.admin1) {
-        const regionResults = await searchAdmin1(
-          query.admin1,
-          query.countryIso2,
-          geoNamesConfig
-        );
-        const regionCandidates = regionResults
-          .map((result) => mapAdmin1Candidate(result, query.countryIso2))
-          .filter((candidate): candidate is ProviderCandidate => candidate !== null);
-
-        if (regionCandidates.length > 0) {
-          return { candidates: regionCandidates, usedFallback: true };
-        }
-
-        const fallbackRegionResults = await searchAdmin1(
-          query.admin1,
-          query.countryIso2,
-          geoNamesConfig,
-          { featureCode: null }
-        );
-        const fallbackRegionCandidates = fallbackRegionResults
-          .map((result) => mapAdmin1Candidate(result, query.countryIso2))
-          .filter((candidate): candidate is ProviderCandidate => candidate !== null);
-
-        if (fallbackRegionCandidates.length > 0) {
-          return { candidates: fallbackRegionCandidates, usedFallback: true };
-        }
-      }
-
-      return { candidates: [], usedFallback: false };
     }
 
-    if (query.granularityHint === 'region' && query.admin1) {
-      const results = await searchAdmin1(
-        query.admin1,
-        query.countryIso2,
-        geoNamesConfig
-      );
+    if (region) {
+      return {
+        candidates: [{
+          countryIso2: 'SA', countryName: 'Saudi Arabia', admin1: region.name,
+          lat: region.lat, lon: region.lon, bbox: [...region.bbox] as GeoBbox,
+          featureClass: 'A', featureCode: 'ADM1', providerId: String(region.id),
+        }],
+        usedFallback: citySearch,
+      };
+    }
+
+    if (query.admin1 && session.remaining) {
+      const results = await searchAdmin1(query.admin1, query.countryIso2, geoNamesConfig);
       const candidates = results
-        .map((result) => mapAdmin1Candidate(result, query.countryIso2))
+        .filter(row => row.fcl === 'A' && row.fcode === 'ADM1')
+        .filter(row => matchesName(query.admin1 ?? '', row.adminName1 || row.name))
+        .map(row => mapAdmin1Candidate(row, query.countryIso2))
         .filter((candidate): candidate is ProviderCandidate => candidate !== null);
-
-      if (candidates.length > 0) {
-        return { candidates, usedFallback: false };
-      }
-
-      const fallbackResults = await searchAdmin1(
-        query.admin1,
-        query.countryIso2,
-        geoNamesConfig,
-        { featureCode: null }
-      );
-      const fallbackCandidates = fallbackResults
-        .map((result) => mapAdmin1Candidate(result, query.countryIso2))
-        .filter((candidate): candidate is ProviderCandidate => candidate !== null);
-
-      if (fallbackCandidates.length > 0) {
-        return { candidates: fallbackCandidates, usedFallback: true };
-      }
-
-      return { candidates: [], usedFallback: false };
+      return { candidates, usedFallback: citySearch };
     }
 
     if (query.granularityHint === 'country' || query.granularityHint === 'multi') {

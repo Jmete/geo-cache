@@ -902,6 +902,20 @@
       "passes": true,
       "risk": "medium",
       "owner": "fullstack"
+    },
+    {
+      "id": "F053",
+      "category": "functional",
+      "description": "Bound GeoNames work and reject wrong places",
+      "dependencies": [],
+      "steps": [
+        "Share 7s and three calls including country search",
+        "validate name, region, feature and point",
+        "use temporary region fallback instead of repeated city searches"
+      ],
+      "passes": true,
+      "risk": "medium",
+      "owner": "fullstack"
     }
   ]
 }

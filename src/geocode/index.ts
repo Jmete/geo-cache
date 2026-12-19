@@ -1,8 +1,9 @@
-import { localSaudiResult } from '../saudi';
+import { GeoNamesSession } from '../providers/geonames/client';
+import { localSaudiResult, saudiRegion } from '../saudi';
 import { buildCanonicalResult, buildDisplayName } from '../canonical';
 import { generateCacheKey, generateCacheKeyAsync } from '../cache-key';
 import { readGeocodeFromD1, upsertGeocodeToD1 } from '../cache/d1';
-import { readGeocodeFromKv, writeGeocodeToKv } from '../cache/kv';
+import { isTemporaryResult, readGeocodeFromKv, writeGeocodeToKv } from '../cache/kv';
 import { getCountryName } from '../country';
 import type { EventStatus } from '../db/schema';
 import type { GeocodeEventPayload } from '../events';
@@ -27,12 +28,8 @@ import type {
 } from '../types/api';
 import type { Logger } from '../logging';
 
-const PROVIDERS = [new GeoNamesProvider()];
 const DEFAULT_PROVIDER_TIMEOUT_MS = 7000;
 const LOW_CONFIDENCE_SCORE = 0.1;
-const SAUDI_ARABIA_ISO2 = 'SA';
-const SAUDI_AL_PREFIX_PATTERN = /^al[\s-]+/i;
-
 export interface ResolveGeocodeDependencies {
   kv: KVNamespace;
   db: D1Database;
@@ -178,25 +175,6 @@ function buildProviderQuery(parsed: ParsedLocation, countryIso2: string) {
   return query;
 }
 
-function buildSaudiAlRetryParsed(
-  parsed: ParsedLocation,
-  countryIso2: string
-): ParsedLocation | null {
-  if (countryIso2.toUpperCase() !== SAUDI_ARABIA_ISO2) {
-    return null;
-  }
-
-  const admin1 = cleanToken(parsed.admin1);
-  if (!admin1 || SAUDI_AL_PREFIX_PATTERN.test(admin1)) {
-    return null;
-  }
-
-  return {
-    ...parsed,
-    admin1: `Al ${admin1}`,
-  };
-}
-
 function providerNameForResult(
   providerNames: string[],
   providers: Provider[]
@@ -278,7 +256,6 @@ interface PersistResolvedParams {
   usedFallback: boolean;
   hadTimeout: boolean;
   hadError: boolean;
-  retryStrategy?: string;
 }
 
 async function persistResolvedResponse(
@@ -298,13 +275,12 @@ async function persistResolvedResponse(
     usedFallback,
     hadTimeout,
     hadError,
-    retryStrategy,
   } = params;
   const eventStatus: EventStatus =
     response.flags?.ambiguous ? 'ambiguous' : 'resolved';
 
   await Promise.all([
-    upsertGeocodeToD1(db, response, providerId),
+    !isTemporaryResult(response) && upsertGeocodeToD1(db, response, providerId),
     writeGeocodeToKv(kv, normalizedKey, response),
     recordEventSafely(db, logger, {
       inputRaw: text,
@@ -317,136 +293,10 @@ async function persistResolvedResponse(
         hadTimeout,
         hadError,
         ambiguous: response.flags?.ambiguous ?? false,
-        ...(retryStrategy ? { retryStrategy } : {}),
       },
       requestId,
     }),
   ]);
-}
-
-interface SaudiRetryResult {
-  response: GeocodeResponse;
-  providerId: string;
-  provider: string;
-  candidates: number;
-  usedFallback: boolean;
-  hadTimeout: boolean;
-  hadError: boolean;
-}
-
-async function trySaudiAlRetry(params: {
-  text: string;
-  key: string;
-  parsed: ParsedLocation;
-  countryIso2: string;
-  providers: Provider[];
-  geonamesUsername: string;
-  timeoutMs: number;
-  logger: Logger | undefined;
-}): Promise<SaudiRetryResult | null> {
-  const { text, key, parsed, countryIso2, providers, geonamesUsername, timeoutMs, logger } =
-    params;
-  const retryParsed = buildSaudiAlRetryParsed(parsed, countryIso2);
-  if (!retryParsed) {
-    return null;
-  }
-
-  const retryQuery = buildProviderQuery(retryParsed, countryIso2);
-  logger?.info('geocode.retry', {
-    strategy: 'saudi_al_prefix',
-    originalAdmin1: parsed.admin1 ?? null,
-    retryAdmin1: retryParsed.admin1 ?? null,
-  });
-  const retryStart = Date.now();
-  const retryResult = await runPipelineStrict(retryQuery, {
-    providers,
-    timeout: timeoutMs,
-    credentials: {
-      geonames: { username: geonamesUsername },
-    },
-  });
-  const retryDurationMs = Date.now() - retryStart;
-
-  if (!retryResult.success) {
-    logger?.warn('geocode.retry_failed', {
-      strategy: 'saudi_al_prefix',
-      cache: 'provider',
-      durationMs: retryDurationMs,
-      hadTimeout: retryResult.hadTimeout,
-      errorCount: retryResult.errors.length,
-    });
-    if (retryResult.hadTimeout) throw new ProviderTimeoutError();
-    throw new ProviderFetchError('GeoNames retry failed');
-  }
-
-  const {
-    candidates,
-    providersUsed,
-    usedFallback,
-    hadTimeout,
-    hadError,
-  } = retryResult.result;
-  if (candidates.length === 0) {
-    logger?.info('geocode.retry_no_candidates', {
-      strategy: 'saudi_al_prefix',
-      cache: 'provider',
-      durationMs: retryDurationMs,
-      usedFallback,
-      hadTimeout,
-      hadError,
-    });
-    return null;
-  }
-
-  const scored = scoreCandidates(candidates, {
-    countryIso2,
-    admin1: retryParsed.admin1 ?? null,
-    city: retryParsed.city ?? null,
-    granularityHint: retryQuery.granularityHint,
-  });
-  const selection = selectBestCandidate(scored, countryIso2);
-  if (!selection.best || selection.confidence === null) {
-    logger?.info('geocode.retry_selection_failed', {
-      strategy: 'saudi_al_prefix',
-      cache: 'provider',
-      durationMs: retryDurationMs,
-      candidates: candidates.length,
-    });
-    return null;
-  }
-
-  const provider = providerNameForResult(providersUsed, providers);
-  const response = buildResponseFromCandidate({
-    text,
-    key,
-    parsed: retryParsed,
-    candidate: selection.best,
-    confidence: selection.confidence,
-    ambiguous: selection.ambiguous,
-    usedFallback,
-    provider,
-  });
-
-  logger?.info('geocode.retry_success', {
-    strategy: 'saudi_al_prefix',
-    cache: 'provider',
-    durationMs: retryDurationMs,
-    provider,
-    candidates: candidates.length,
-    usedFallback,
-    hadTimeout,
-    hadError,
-  });
-
-  return {
-    response,
-    providerId: selection.best.providerId,
-    provider,
-    candidates: candidates.length,
-    usedFallback,
-    hadTimeout,
-    hadError,
-  };
 }
 
 export async function resolveGeocode(
@@ -455,7 +305,8 @@ export async function resolveGeocode(
 ): Promise<GeocodeResponse> {
   const { kv, db, geonamesUsername, logger } = deps;
   const timeoutMs = deps.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
-  const providers = deps.providers ?? PROVIDERS;
+  const session = new GeoNamesSession(timeoutMs);
+  const providers = deps.providers ?? [new GeoNamesProvider(session)];
   const requestId = deps.requestId ?? null;
   const logHitEvents = deps.logHitEvents ?? false;
 
@@ -467,7 +318,7 @@ export async function resolveGeocode(
     if (miss?.normalizedKey === offline.key) return { ...miss, input: { raw: text } };
   }
   const cacheKey = offline.countryUnresolved
-    ? await generateCacheKeyAsync(text, { geonamesUsername, timeout: timeoutMs })
+    ? await generateCacheKeyAsync(text, { geonamesUsername, timeout: timeoutMs, session })
     : offline;
 
   const kvHit = cacheKey.countryIso2 && await readGeocodeFromKv(kv, cacheKey.key);
@@ -537,7 +388,9 @@ export async function resolveGeocode(
     return fallback;
   }
 
-  const query = buildProviderQuery(cacheKey.parsed, cacheKey.countryIso2);
+  const region = cacheKey.countryIso2 === 'SA' ? saudiRegion(cacheKey.parsed.admin1) : undefined;
+  const parsed = region ? { ...cacheKey.parsed, admin1: region.name } : cacheKey.parsed;
+  const query = buildProviderQuery(parsed, cacheKey.countryIso2);
   const providerStart = Date.now();
   const pipelineResult = await runPipelineStrict(query, {
     providers,
@@ -596,108 +449,17 @@ export async function resolveGeocode(
     hadError,
   });
 
-  if (candidates.length === 0) {
-    const retryResult = await trySaudiAlRetry({
-      text,
-      key: cacheKey.key,
-      parsed: cacheKey.parsed,
-      countryIso2: cacheKey.countryIso2,
-      providers,
-      geonamesUsername,
-      timeoutMs,
-      logger,
-    });
-    if (retryResult) {
-      await persistResolvedResponse({
-        db,
-        kv,
-        logger,
-        text,
-        normalizedKey: cacheKey.key,
-        requestId,
-        response: retryResult.response,
-        provider: retryResult.provider,
-        providerId: retryResult.providerId,
-        candidates: retryResult.candidates,
-        usedFallback: retryResult.usedFallback,
-        hadTimeout: retryResult.hadTimeout,
-        hadError: retryResult.hadError,
-        retryStrategy: 'saudi_al_prefix',
-      });
-      return retryResult.response;
-    }
-
-    logger?.warn('geocode.fallback', {
-      reason: 'no_candidates',
-      cache: 'provider',
-      provider: resolvedProviderName,
-      usedFallback,
-    });
-    const fallback = buildFallbackResponse({
-      text,
-      key: cacheKey.key,
-      parsed: cacheKey.parsed,
-      countryIso2: cacheKey.countryIso2,
-      provider: resolvedProviderName,
-      usedFallback,
-    });
-
-    await Promise.all([
-      writeGeocodeToKv(kv, cacheKey.key, fallback),
-      recordEventSafely(db, logger, {
-        inputRaw: text,
-        normalizedKey: cacheKey.key,
-        status: 'ambiguous',
-        provider: resolvedProviderName,
-        providerResponse: { reason: 'no_candidates', usedFallback },
-        requestId,
-      }),
-    ]);
-
-    return fallback;
-  }
-
   const scored = scoreCandidates(candidates, {
     countryIso2: cacheKey.countryIso2,
-    admin1: cacheKey.parsed.admin1 ?? null,
+    admin1: parsed.admin1 ?? null,
     city: cacheKey.parsed.city ?? null,
     granularityHint: query.granularityHint,
   });
 
   const selection = selectBestCandidate(scored, cacheKey.countryIso2);
   if (!selection.best || selection.confidence === null) {
-    const retryResult = await trySaudiAlRetry({
-      text,
-      key: cacheKey.key,
-      parsed: cacheKey.parsed,
-      countryIso2: cacheKey.countryIso2,
-      providers,
-      geonamesUsername,
-      timeoutMs,
-      logger,
-    });
-    if (retryResult) {
-      await persistResolvedResponse({
-        db,
-        kv,
-        logger,
-        text,
-        normalizedKey: cacheKey.key,
-        requestId,
-        response: retryResult.response,
-        provider: retryResult.provider,
-        providerId: retryResult.providerId,
-        candidates: retryResult.candidates,
-        usedFallback: retryResult.usedFallback,
-        hadTimeout: retryResult.hadTimeout,
-        hadError: retryResult.hadError,
-        retryStrategy: 'saudi_al_prefix',
-      });
-      return retryResult.response;
-    }
-
     logger?.warn('geocode.fallback', {
-      reason: 'selection_failed',
+      reason: candidates.length ? 'selection_failed' : 'no_candidates',
       cache: 'provider',
       provider: resolvedProviderName,
       usedFallback,
@@ -718,7 +480,7 @@ export async function resolveGeocode(
         normalizedKey: cacheKey.key,
         status: 'ambiguous',
         provider: resolvedProviderName,
-        providerResponse: { reason: 'selection_failed', usedFallback },
+        providerResponse: { reason: candidates.length ? 'selection_failed' : 'no_candidates', usedFallback },
         requestId,
       }),
     ]);
@@ -729,7 +491,7 @@ export async function resolveGeocode(
   const response = buildResponseFromCandidate({
     text,
     key: cacheKey.key,
-    parsed: cacheKey.parsed,
+    parsed,
     candidate: selection.best,
     confidence: selection.confidence,
     ambiguous: selection.ambiguous,
