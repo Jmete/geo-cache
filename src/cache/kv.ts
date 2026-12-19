@@ -1,3 +1,4 @@
+import { storageKey } from './version';
 import type { GeocodeResponse } from '../types/api';
 
 export const KV_CACHE_TTL_SECONDS = 60 * 60 * 24 * 30;
@@ -37,7 +38,8 @@ export async function readGeocodeFromKv(
   kv: KVNamespace,
   key: string
 ): Promise<GeocodeResponse | null> {
-  const cached = await kv.get(key, 'text');
+  if (new TextEncoder().encode(storageKey(key)).length > 512) return null;
+  const cached = await kv.get(storageKey(key), 'text');
   if (!cached) {
     return null;
   }
@@ -56,5 +58,8 @@ export async function writeGeocodeToKv(
 ): Promise<void> {
   const payload = withCacheHit(response, true);
   const serialized = serializeGeocodeResponse(payload);
-  await kv.put(key, serialized, { expirationTtl: KV_CACHE_TTL_SECONDS });
+  if (new TextEncoder().encode(storageKey(key)).length > 512) return;
+  await kv.put(storageKey(key), serialized, {
+    expirationTtl: response.point ? KV_CACHE_TTL_SECONDS : 86400,
+  });
 }

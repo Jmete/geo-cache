@@ -205,7 +205,7 @@ describe('generateCacheKey (sync)', () => {
 
     it('handles unresolved country with __ placeholder', () => {
       const result = generateCacheKey('Riyadh, UnknownCountry');
-      expect(result.key).toBe('__||riyadh|');
+      expect(result.key).toBe('__|riyadh, unknowncountry||');
       expect(result.countryIso2).toBeNull();
       expect(result.countryUnresolved).toBe(true);
       expect(result.resolvedOffline).toBe(true);
@@ -315,7 +315,7 @@ describe('generateCacheKeyAsync', () => {
         defaultOptions
       );
 
-      expect(result.key).toBe('__||riyadh|');
+      expect(result.key).toBe('__|riyadh, totallyfakecountry||');
       expect(result.countryIso2).toBeNull();
       expect(result.resolvedOffline).toBe(false);
       expect(result.countryUnresolved).toBe(true);

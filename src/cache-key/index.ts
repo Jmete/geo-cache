@@ -21,7 +21,7 @@ import {
   ProviderTimeoutError,
   ProviderFetchError,
 } from '../country/resolve-async';
-import { generateNormalizedKey } from '../normalize';
+import { generateNormalizedKey, normalizeToken } from '../normalize';
 
 // =============================================================================
 // Types
@@ -62,6 +62,17 @@ export interface GenerateCacheKeyAsyncOptions {
  */
 const UNRESOLVED_COUNTRY_PLACEHOLDER = '__';
 
+function keyForLocation(text: string, parsed: ParsedLocation, countryIso2: string | null): string {
+  return !countryIso2 && text.trim()
+    ? `__|${normalizeToken(text).replaceAll('%', '%25').replaceAll('|', '%7C')}||`
+    : generateNormalizedKey({
+        countryIso2: countryIso2 ?? UNRESOLVED_COUNTRY_PLACEHOLDER,
+        admin1: parsed.admin1,
+        city: parsed.city,
+        isMultiArea: parsed.isMultiArea,
+      });
+}
+
 // =============================================================================
 // Sync Functions
 // =============================================================================
@@ -90,7 +101,7 @@ const UNRESOLVED_COUNTRY_PLACEHOLDER = '__';
  * @example
  * const result = generateCacheKey('Riyadh, Unknown Country');
  * // {
- * //   key: '__||riyadh|',
+ * //   key: '__|riyadh, unknown country||',
  * //   countryIso2: null,
  * //   resolvedOffline: true,
  * //   countryUnresolved: true
@@ -105,12 +116,7 @@ export function generateCacheKey(text: string): CacheKeyResult {
   const countryUnresolved = countryIso2 === null;
 
   // Step 3: Generate normalized key
-  const key = generateNormalizedKey({
-    countryIso2: countryIso2 ?? UNRESOLVED_COUNTRY_PLACEHOLDER,
-    admin1: parsed.admin1,
-    city: parsed.city,
-    isMultiArea: parsed.isMultiArea,
-  });
+  const key = keyForLocation(text, parsed, countryIso2);
 
   return {
     key,
@@ -183,12 +189,7 @@ export async function generateCacheKeyAsync(
   const countryUnresolved = countryIso2 === null;
 
   // Step 3: Generate normalized key
-  const key = generateNormalizedKey({
-    countryIso2: countryIso2 ?? UNRESOLVED_COUNTRY_PLACEHOLDER,
-    admin1: parsed.admin1,
-    city: parsed.city,
-    isMultiArea: parsed.isMultiArea,
-  });
+  const key = keyForLocation(text, parsed, countryIso2);
 
   return {
     key,

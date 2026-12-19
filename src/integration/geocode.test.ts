@@ -262,6 +262,6 @@ describe('F038: /v1/geocode cache integration', () => {
     expect(thirdResponse.status).toBe(200);
     expect(thirdPayload).toEqual(expectedCachedPayload);
     expect(d1Captured.selectCount).toBe(2);
-    expect(kvStore.has(firstPayload.normalizedKey)).toBe(true);
+    expect(kvStore.has('geo:v2:' + firstPayload.normalizedKey)).toBe(true);
   });
 });

@@ -1,3 +1,4 @@
+import { storageKey } from './version';
 import type { GeocodeResponse } from '../types/api';
 import type { GeocodeCacheInsert, GeocodeCacheRow } from '../db/schema';
 import { parseFlagsJson, rowToBbox, serializeFlagsJson } from '../db/schema';
@@ -74,14 +75,14 @@ export async function readGeocodeFromD1(
 ): Promise<GeocodeResponse | null> {
   const row = await db
     .prepare('SELECT * FROM geocode_cache WHERE input_norm_key = ? LIMIT 1')
-    .bind(key)
+    .bind(storageKey(key))
     .first<GeocodeCacheRow>();
 
   if (!row) {
     return null;
   }
 
-  return rowToGeocodeResponse(row);
+  return { ...rowToGeocodeResponse(row), normalizedKey: key };
 }
 
 export async function upsertGeocodeToD1(
@@ -139,7 +140,7 @@ export async function upsertGeocodeToD1(
     .prepare(sql)
     .bind(
       insert.input_raw,
-      insert.input_norm_key,
+      storageKey(insert.input_norm_key),
       insert.country_iso2,
       insert.country_name,
       insert.admin1 ?? null,

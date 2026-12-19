@@ -1,5 +1,5 @@
 import { buildCanonicalResult, buildDisplayName } from '../canonical';
-import { generateCacheKeyAsync } from '../cache-key';
+import { generateCacheKey, generateCacheKeyAsync } from '../cache-key';
 import { readGeocodeFromD1, upsertGeocodeToD1 } from '../cache/d1';
 import { readGeocodeFromKv, writeGeocodeToKv } from '../cache/kv';
 import { getCountryName } from '../country';
@@ -374,7 +374,8 @@ async function trySaudiAlRetry(params: {
       hadTimeout: retryResult.hadTimeout,
       errorCount: retryResult.errors.length,
     });
-    return null;
+    if (retryResult.hadTimeout) throw new ProviderTimeoutError();
+    throw new ProviderFetchError('GeoNames retry failed');
   }
 
   const {
@@ -457,12 +458,16 @@ export async function resolveGeocode(
   const requestId = deps.requestId ?? null;
   const logHitEvents = deps.logHitEvents ?? false;
 
-  const cacheKey = await generateCacheKeyAsync(text, {
-    geonamesUsername,
-    timeout: timeoutMs,
-  });
+  const offline = generateCacheKey(text);
+  if (offline.countryUnresolved) {
+    const miss = await readGeocodeFromKv(kv, offline.key);
+    if (miss?.normalizedKey === offline.key) return { ...miss, input: { raw: text } };
+  }
+  const cacheKey = offline.countryUnresolved
+    ? await generateCacheKeyAsync(text, { geonamesUsername, timeout: timeoutMs })
+    : offline;
 
-  const kvHit = await readGeocodeFromKv(kv, cacheKey.key);
+  const kvHit = cacheKey.countryIso2 && await readGeocodeFromKv(kv, cacheKey.key);
   if (kvHit && kvHit.normalizedKey === cacheKey.key) {
     logger?.info('geocode.cache_hit', { cache: 'kv' });
     if (logHitEvents) {
@@ -475,10 +480,10 @@ export async function resolveGeocode(
         requestId,
       });
     }
-    return kvHit;
+    return { ...kvHit, input: { raw: text } };
   }
 
-  const d1Hit = await readGeocodeFromD1(db, cacheKey.key);
+  const d1Hit = cacheKey.countryIso2 && await readGeocodeFromD1(db, cacheKey.key);
   if (d1Hit && d1Hit.normalizedKey === cacheKey.key) {
     logger?.info('geocode.cache_hit', { cache: 'd1' });
     await Promise.all([
@@ -494,7 +499,7 @@ export async function resolveGeocode(
           })
         : Promise.resolve(),
     ]);
-    return d1Hit;
+    return { ...d1Hit, input: { raw: text } };
   }
 
   const providerName = providerNameForResult([], providers);
@@ -515,7 +520,6 @@ export async function resolveGeocode(
     });
 
     await Promise.all([
-      upsertGeocodeToD1(db, fallback, null),
       writeGeocodeToKv(kv, cacheKey.key, fallback),
       recordEventSafely(db, logger, {
         inputRaw: text,
@@ -636,7 +640,6 @@ export async function resolveGeocode(
     });
 
     await Promise.all([
-      upsertGeocodeToD1(db, fallback, null),
       writeGeocodeToKv(kv, cacheKey.key, fallback),
       recordEventSafely(db, logger, {
         inputRaw: text,
@@ -706,7 +709,6 @@ export async function resolveGeocode(
     });
 
     await Promise.all([
-      upsertGeocodeToD1(db, fallback, null),
       writeGeocodeToKv(kv, cacheKey.key, fallback),
       recordEventSafely(db, logger, {
         inputRaw: text,

@@ -103,7 +103,7 @@ function createUpsertMock() {
 describe('F019 D1 lookup', () => {
   it('returns mapped response with cache.hit=true on D1 hit', async () => {
     const row = buildRow();
-    const db = createMockD1(new Map([[row.input_norm_key, row]]));
+    const db = createMockD1(new Map([['geo:v2:' + row.input_norm_key, row]]));
 
     const response = await readGeocodeFromD1(db, row.input_norm_key);
 
@@ -207,7 +207,7 @@ describe('F029 D1 upsert', () => {
 
     expect(captured.bindings).toEqual([
       response.input.raw,
-      response.normalizedKey,
+      'geo:v2:' + response.normalizedKey,
       response.canonical.countryIso2,
       response.canonical.countryName,
       null,

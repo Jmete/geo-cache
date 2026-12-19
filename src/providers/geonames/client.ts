@@ -82,12 +82,13 @@ function buildGeoNamesUrl(params: GeoNamesParams, username: string): string {
 }
 
 function parseGeoNamesResults(data: unknown): GeoNamesSearchResult[] {
-  if (!data || typeof data !== 'object') {
-    return [];
+  if (!data || typeof data !== 'object' || 'status' in data) {
+    throw new ProviderFetchError('GeoNames returned an error');
   }
-
-  const results = (data as GeoNamesResponse).geonames;
-  return Array.isArray(results) ? results : [];
+  const { geonames, totalResultsCount } = data as GeoNamesResponse;
+  if (Array.isArray(geonames)) return geonames;
+  if (totalResultsCount === 0 && geonames === undefined) return [];
+  throw new ProviderFetchError('Invalid GeoNames response');
 }
 
 async function fetchGeoNames(

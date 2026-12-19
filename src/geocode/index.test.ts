@@ -89,6 +89,30 @@ describe('resolveGeocode', () => {
     vi.restoreAllMocks();
   });
 
+  it('keeps GeoNames quota errors out of both caches', async () => {
+    vi.mocked(fetch).mockResolvedValue(Response.json({ status: { value: 19 } }));
+    const { kv, store } = createMockKv();
+    const { db, captured } = createMockD1(new Map());
+    await expect(resolveGeocode('Testville, USA', { kv, db, geonamesUsername: 'test' }))
+      .rejects.toThrow('GeoNames returned an error');
+    expect(store.size).toBe(0);
+    expect(captured.insertCount).toBe(1); // error event only
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('isolates unresolved countries and reuses a miss before calling GeoNames', async () => {
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ geonames: [] }));
+    const { kv } = createMockKv();
+    const { db } = createMockD1(new Map());
+    const lookup = (text: string) => resolveGeocode(text, { kv, db, geonamesUsername: 'test' });
+    const first = await lookup('Riyadh');
+    const second = await lookup('Jeddah');
+    expect(second.normalizedKey).not.toBe(first.normalizedKey);
+    expect(second.canonical.countryName).toBe('Jeddah');
+    expect((await lookup('JEDDAH')).input.raw).toBe('JEDDAH');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('returns KV cached response without hitting D1', async () => {
     const cached: GeocodeResponse = {
       input: { raw: 'Riyadh, Saudi Arabia' },
@@ -108,7 +132,7 @@ describe('resolveGeocode', () => {
       cache: { hit: true },
     };
     const { kv } = createMockKv(
-      new Map([[cached.normalizedKey, JSON.stringify(cached)]])
+      new Map([['geo:v2:' + cached.normalizedKey, JSON.stringify(cached)]])
     );
     const { db, captured } = createMockD1(new Map());
 
@@ -126,7 +150,7 @@ describe('resolveGeocode', () => {
     const row = buildRow();
     const { kv, captured: kvCaptured } = createMockKv();
     const { db, captured: d1Captured } = createMockD1(
-      new Map([[row.input_norm_key, row]])
+      new Map([['geo:v2:' + row.input_norm_key, row]])
     );
 
     const response = await resolveGeocode('Riyadh, Saudi Arabia', {
@@ -138,7 +162,7 @@ describe('resolveGeocode', () => {
     expect(response.cache.hit).toBe(true);
     expect(response.normalizedKey).toBe(row.input_norm_key);
     expect(d1Captured.selectCount).toBe(1);
-    expect(kvCaptured.lastPut?.key).toBe(row.input_norm_key);
+    expect(kvCaptured.lastPut?.key).toBe('geo:v2:' + row.input_norm_key);
     expect(kvCaptured.lastPut?.value).toContain('"cache":{"hit":true}');
   });
 
@@ -181,7 +205,7 @@ describe('resolveGeocode', () => {
     expect(response.confidence).toBeGreaterThanOrEqual(0);
     expect(response.confidence).toBeLessThanOrEqual(1);
     expect(d1Captured.insertCount).toBe(2);
-    expect(kvCaptured.lastPut?.key).toBe(response.normalizedKey);
+    expect(kvCaptured.lastPut?.key).toBe('geo:v2:' + response.normalizedKey);
   });
 
   it('resolves single-token dependent territory queries (Hong Kong)', async () => {
@@ -397,7 +421,7 @@ describe('resolveGeocode', () => {
     expect(response.cache.hit).toBe(false);
     expect(response.flags.ambiguous).toBe(true);
     expect(response.confidence).toBeLessThan(0.2);
-    expect(d1Captured.insertCount).toBe(2);
+    expect(d1Captured.insertCount).toBe(1);
   });
 
   it('retries Saudi region lookups with Al prefix before low-confidence fallback', async () => {

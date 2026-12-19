@@ -103,6 +103,14 @@ describe('F018 deterministic serialization', () => {
 });
 
 describe('F018 KV hot-cache behavior', () => {
+  it('expires genuine misses after one day', async () => {
+    const { kv, getLastPut } = createMockKv();
+    const miss = buildResponse();
+    delete miss.point;
+    await writeGeocodeToKv(kv, miss.normalizedKey, miss);
+    expect(getLastPut()?.options?.expirationTtl).toBe(86400);
+  });
+
   it('writes payload with 30-day TTL and forces cache.hit=true', async () => {
     const { kv, getLastPut } = createMockKv();
     const response = buildResponse({ cache: { hit: false } });
@@ -138,7 +146,7 @@ describe('F018 KV hot-cache behavior', () => {
     const miss = await readGeocodeFromKv(kv, 'missing');
     expect(miss).toBeNull();
 
-    setRaw('invalid', '{bad json');
+    setRaw('geo:v2:invalid', '{bad json');
     const invalid = await readGeocodeFromKv(kv, 'invalid');
     expect(invalid).toBeNull();
   });

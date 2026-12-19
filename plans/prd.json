@@ -875,6 +875,20 @@
       "passes": true,
       "risk": "low",
       "owner": "devops"
+    },
+    {
+      "id": "F051",
+      "category": "functional",
+      "description": "Isolate cache entries and provider errors",
+      "dependencies": [],
+      "steps": [
+        "Version storage keys and echo current input",
+        "cache no-point results in KV only for 24h",
+        "reject GeoNames exceptions"
+      ],
+      "passes": true,
+      "risk": "medium",
+      "owner": "fullstack"
     }
   ]
 }

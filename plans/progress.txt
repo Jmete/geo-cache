@@ -436,3 +436,8 @@
 - Decisions: retry only for countryIso2=SA + admin1 present + not already prefixed; do not throw on retry provider errors/timeouts (continue fallback); persist retry success like normal resolved hits
 - Files: src/geocode/index.ts, src/geocode/index.test.ts, plans/progress.txt
 - Notes: preserves deterministic cache key from original input while improving point resolution for Saudi region naming variants
+
+## F051 - Isolate cache entries and provider errors [COMPLETE]
+- Decisions: Version storage keys and echo current input; cache no-point results in KV only for 24h; reject GeoNames exceptions
+- Files: src/{cache,cache-key,geocode,integration,providers/geonames}, plans
+- Notes: 492 tests pass. Legacy storage keys ignored.
